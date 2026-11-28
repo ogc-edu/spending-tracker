@@ -12,7 +12,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/settings.tsx` (Accounts group), `src/app/(tabs)/index.tsx` (`walletCards` → `WalletStack`) |
-| Components | `src/components/AccountForm.tsx` (+ exported `accountFormSchema`), `src/components/accountMeta.ts`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/AccountSwatch.tsx`, `src/components/ui/CreditAccountCard.tsx` |
+| Components | `src/components/AccountForm.tsx` (+ exported `accountFormSchema`), `src/components/accountMeta.ts`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/AccountSwatch.tsx`, `src/components/ui/CommitmentPassCard.tsx` |
 | Theme | `accountCardShades`, `accountCardColor`, `accountShades`, `onCard` in `src/theme/colors.ts` |
 | Service | `src/services/AccountService.ts`; balance effects in `src/services/ExpenseService.ts` (`balanceEffectFor`), `src/services/CommitmentService.ts`, `src/services/CreditBillService.ts`, `src/services/PayrollService.ts`; "available" via `src/services/CashFlowService.ts` |
 | Repository | `src/repositories/drizzle/accountRepository.ts` (`AccountRepository`, `ACCOUNT_TYPES`, `ACCOUNT_DELETE_BLOCKED_MESSAGE`, `ACCOUNT_DELETE_HAS_BILL_PAYMENTS_MESSAGE` in `src/repositories/types.ts`) |

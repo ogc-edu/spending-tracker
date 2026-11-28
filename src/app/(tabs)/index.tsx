@@ -2,8 +2,6 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
-  StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -26,13 +24,17 @@ import { daysInMonth, toLocalDateString } from '@/utils/dates';
 import { formatSen } from '@/utils/money';
 import { accountShades, geistWeights, useTheme } from '@/theme';
 
+import type { BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { DueRow } from '@/components/ui/DueRow';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
+import { InlineError } from '@/components/ui/InlineError';
+import { MetricBentoCard } from '@/components/ui/MetricBentoCard';
 import { ScreenTitleBlock } from '@/components/ui/ScreenTitleBlock';
-import { SummaryStrip } from '@/components/ui/SummaryStrip';
-import { TextLinkButton } from '@/components/ui/TextLinkButton';
+import { SkeletonHome } from '@/components/ui/Skeleton';
+import { Text } from '@/components/ui/text';
 import { WalletStack, type WalletCardData } from '@/components/ui/WalletStack';
 import type { WalletCardLine } from '@/components/ui/WalletCard';
 import type { AccountCardType } from '@/components/ui/AccountSwatch';
@@ -88,6 +90,22 @@ function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function dayNumber(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return Math.floor(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / 86_400_000);
+}
+
+function dueBadgeFor(
+  dueDate: string,
+  todayStr: string,
+): { label: string; variant: BadgeVariant } {
+  const diff = dayNumber(dueDate) - dayNumber(todayStr);
+  if (diff < 0) return { label: 'Overdue', variant: 'destructive' };
+  if (diff === 0) return { label: 'Today', variant: 'warning' };
+  if (diff <= 3) return { label: `In ${diff}d`, variant: 'warning' };
+  return { label: `In ${diff}d`, variant: 'secondary' };
+}
+
 const NOOP_RETRY = (): void => {};
 
 function useSafeInsets() {
@@ -102,7 +120,7 @@ export default function HomeScreen() {
   const { authService } = useAuth();
   const router = useRouter();
   const insets = useSafeInsets();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
 
   const services = useMemo(() => {
     const repos = repositories();
@@ -269,7 +287,8 @@ export default function HomeScreen() {
   );
 
   const now = new Date();
-  const dateCaption = `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MONTH_NAMES[now.getMonth()]}`;
+  const todayStr = toLocalDateString(now);
+  const dateCaption = `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MONTH_NAMES[now.getMonth()]}`.toUpperCase();
   const monthTitle = MONTH_NAMES[now.getMonth()] ?? 'Home';
 
   const categoryMap = useMemo(() => {
@@ -370,7 +389,16 @@ export default function HomeScreen() {
 
   if (!snapshot && loading) {
     return (
-      <View style={[styles.screen, styles.centerBox, { backgroundColor: colors.bg }]} testID="dashboard-loading" />
+      <View
+        className="flex-1 bg-background"
+        style={{
+          backgroundColor: colors.bg,
+          paddingTop: Math.max(insets.top, 20) + 16,
+        }}
+        testID="dashboard-loading"
+      >
+        <SkeletonHome />
+      </View>
     );
   }
 
@@ -385,15 +413,17 @@ export default function HomeScreen() {
   const topUpcoming = (snapshot?.upcomingItems ?? []).slice(0, 5);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.bg }]} testID="dashboard-screen">
+    <View
+      className="flex-1 bg-background"
+      style={{ backgroundColor: colors.bg }}
+      testID="dashboard-screen"
+    >
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom: Math.max(insets.bottom, 16) + 72,
-          },
-        ]}
+        className="flex-1"
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: Math.max(insets.bottom, 16) + 72,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -410,9 +440,17 @@ export default function HomeScreen() {
             <>
               <IconButton
                 glyph="ai"
+                tone="accent"
+                filled
                 onPress={() => setAiSheetVisible(true)}
                 accessibilityLabel="Ask AI"
                 testID="home-ai-button"
+                style={{
+                  borderColor:
+                    scheme === 'dark'
+                      ? 'rgba(52, 211, 153, 0.35)'
+                      : 'rgba(4, 120, 87, 0.28)',
+                }}
               />
               <IconButton
                 glyph="settings"
@@ -425,36 +463,51 @@ export default function HomeScreen() {
           testID="home-title-block"
         />
 
-        <View style={styles.body}>
+        <View className="px-4 pt-4 gap-5">
           {error ? (
-            <Text style={[styles.errorText, { color: colors.danger }]} testID="dashboard-error">
-              {error}
-            </Text>
+            <InlineError message={error} className="mx-0 mb-0" testID="dashboard-error" />
           ) : null}
 
           {snapshot && snapshot.accountCount === 0 ? (
-            <EmptyState
-              headline="No accounts yet"
-              caption="Add an account to start tracking your spending and commitments."
-              buttonLabel="Create an account"
-              onButtonPress={() => router.navigate('/settings' as never)}
-              testID="dashboard-empty-accounts"
-            />
+            <Card className="p-2">
+              <EmptyState
+                headline="No accounts yet"
+                caption={'Add a bank, cash or card account to start tracking.\nYour spending and bills will appear here.'}
+                buttonLabel="Add your first account"
+                onButtonPress={() => router.navigate('/settings' as never)}
+                icon="wallet-outline"
+                actionTestID="dashboard-empty-accounts-action"
+                testID="dashboard-empty-accounts"
+              />
+            </Card>
           ) : (
             <>
-              {/* Summary Strip */}
+              {/* Hero Bento Summary Row */}
               {snapshot ? (
-                <SummaryStrip
-                  spentLabel="Spent this month"
-                  spentAmount={formatSen(snapshot.spentSen)}
-                  spentMeta={`${monthlyExpenseCount} ${
-                    monthlyExpenseCount === 1 ? 'expense' : 'expenses'
-                  }`}
-                  dueLabel={dueByLabel}
-                  dueAmount={formatSen(snapshot.upcomingSen)}
-                  dueMeta={`${snapshot.upcomingItems.length} to pay`}
-                  testID="home-summary-strip"
-                />
+                <View className="flex-row gap-3" testID="home-summary-strip">
+                  <MetricBentoCard
+                    className="flex-[1.1]"
+                    icon="receipt-outline"
+                    label="Spent this month"
+                    amountSen={snapshot.spentSen}
+                    meta={`${monthlyExpenseCount} ${
+                      monthlyExpenseCount === 1 ? 'expense' : 'expenses'
+                    }`}
+                  />
+                  <MetricBentoCard
+                    className="flex-[0.9]"
+                    icon="calendar-outline"
+                    label={dueByLabel}
+                    amountSen={snapshot.upcomingSen}
+                    tone={snapshot.upcomingSen > 0 ? 'warning' : 'default'}
+                    meta={`${snapshot.upcomingItems.length} to pay`}
+                    onPress={() => router.navigate('/commitments' as never)}
+                    accessibilityLabel={`${dueByLabel}, ${formatSen(
+                      snapshot.upcomingSen,
+                    )}, ${snapshot.upcomingItems.length} to pay`}
+                    testID="home-due-bento"
+                  />
+                </View>
               ) : null}
 
               {/* Accounts Wallet Stack */}
@@ -467,21 +520,47 @@ export default function HomeScreen() {
                 testID="home-wallet-stack"
               />
 
-              <Button
-                label="Payslip received"
-                variant="secondary"
-                icon="cash-outline"
-                onPress={() => router.push('/paycheck?receive=1' as never)}
-                testID="home-payslip-received"
-              />
+              {/* Quick Action Row */}
+              <View className="flex-row items-center gap-3">
+                <Button
+                  label="Payslip received"
+                  variant="secondary"
+                  icon="cash-outline"
+                  flex
+                  onPress={() => router.push('/paycheck?receive=1' as never)}
+                  testID="home-payslip-received"
+                />
+                <Button
+                  label="Manage wallets"
+                  variant="outline"
+                  icon="wallet-outline"
+                  flex
+                  onPress={() => router.push('/settings' as never)}
+                  testID="home-manage-wallets"
+                />
+                <IconButton
+                  glyph="plus"
+                  onPress={() => router.push('/expenses/new' as never)}
+                  accessibilityLabel="Add expense"
+                  testID="home-add-expense"
+                />
+              </View>
 
-              {/* Due section */}
-              <View style={styles.dueSection}>
-                <View style={styles.dueHeaderRow}>
-                  <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              {/* Upcoming Due Section */}
+              <Card className="p-4 gap-2">
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    className="text-[15px] leading-5 font-sans-semibold text-foreground"
+                    style={{
+                      color: colors.text,
+                      fontFamily: geistWeights.semiBold,
+                    }}
+                  >
                     {dueByLabel}
                   </Text>
-                  <TextLinkButton
+                  <Button
+                    variant="link"
+                    size="sm"
                     label="See all"
                     onPress={() => router.navigate('/commitments' as never)}
                     testID="home-due-see-all"
@@ -489,17 +568,24 @@ export default function HomeScreen() {
                 </View>
 
                 {topUpcoming.length === 0 ? (
-                  <Text style={[styles.emptyDueText, { color: colors.textTertiary }]}>
+                  <Text
+                    className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground py-3"
+                    style={{
+                      color: colors.textTertiary,
+                      fontFamily: geistWeights.medium,
+                    }}
+                  >
                     No upcoming commitments or credit bills due this month.
                   </Text>
                 ) : (
-                  <View style={styles.dueList}>
+                  <View className="flex-col">
                     {topUpcoming.map((item, index) => {
                       const [, im, id] = item.dueDate.split('-').map(Number);
                       const itemMonth = MONTH_SHORT[(im ?? 1) - 1] ?? 'OCT';
                       const isLast = index === topUpcoming.length - 1;
 
-                      let metaText = item.frequency === 'monthly' ? 'Monthly' : 'One-time';
+                      let metaText =
+                        item.frequency === 'monthly' ? 'Monthly' : 'One-time';
                       if (item.kind === 'credit_bill') {
                         metaText = 'Credit bill';
                       }
@@ -512,12 +598,15 @@ export default function HomeScreen() {
                           name={item.name}
                           meta={metaText}
                           amount={formatSen(item.amountSen)}
+                          badge={dueBadgeFor(item.dueDate, todayStr)}
                           isLast={isLast}
                           onPress={() => {
                             if (item.kind === 'credit_bill') {
                               router.navigate('/commitments' as never);
                             } else {
-                              router.push(`/commitments/${item.commitmentId}` as never);
+                              router.push(
+                                `/commitments/${item.commitmentId}` as never,
+                              );
                             }
                           }}
                           testID={`upcoming-row-${item.commitmentId}`}
@@ -526,7 +615,7 @@ export default function HomeScreen() {
                     })}
                   </View>
                 )}
-              </View>
+              </Card>
             </>
           )}
         </View>
@@ -544,52 +633,3 @@ export default function HomeScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-  },
-  centerBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 20,
-  },
-  errorText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.medium,
-  },
-  dueSection: {
-    gap: 10,
-  },
-  dueHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  emptyDueText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.medium,
-    paddingVertical: 12,
-  },
-  dueList: {
-    flexDirection: 'column',
-  },
-});

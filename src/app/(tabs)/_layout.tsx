@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { TabBar } from '@/components/ui/TabBar';
@@ -12,7 +12,10 @@ export default function TabLayout() {
 
   if (status === 'loading') {
     return (
-      <View style={[styles.loadingContainer, { backgroundColor: colors.bg }]}>
+      <View
+        className="flex-1 justify-center items-center bg-background"
+        style={{ backgroundColor: colors.bg }}
+      >
         <ActivityIndicator color={colors.accent} />
       </View>
     );
@@ -26,6 +29,7 @@ export default function TabLayout() {
     <Tabs
       tabBar={(props) => {
         const currentRoute = props.state.routes[props.state.index]?.name ?? 'index';
+        if (currentRoute === 'settings') return null;
         return (
           <TabBar
             currentRoute={currentRoute}
@@ -78,11 +82,3 @@ export default function TabLayout() {
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});
