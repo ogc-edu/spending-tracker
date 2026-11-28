@@ -1,16 +1,17 @@
 import React from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { z } from 'zod';
 import type { Account } from '@/db/schema';
 import { ACCOUNT_TYPES, type AccountInput, type AccountType } from '@/repositories/types';
 import { parseMoneyToSen } from '@/utils/money';
 import { ACCOUNT_TYPE_LABELS } from './accountMeta';
+import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { PrimaryButton } from '@/components/ui/PrimaryButton';
-import { TextLinkButton } from '@/components/ui/TextLinkButton';
+import { Input } from '@/components/ui/input';
 import { Stepper } from '@/components/ui/Stepper';
+import { Text } from '@/components/ui/text';
 import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
 
 const MONEY_RE = /^\d+(\.\d{1,2})?$/;
@@ -33,6 +34,7 @@ export interface AccountFormProps {
   submitting: boolean;
   onCancel: () => void;
   onDelete?: () => void;
+  hideHeading?: boolean;
 }
 
 export function AccountForm({
@@ -41,6 +43,7 @@ export function AccountForm({
   submitting,
   onCancel,
   onDelete,
+  hideHeading = false,
 }: AccountFormProps) {
   const { colors } = useTheme();
 
@@ -88,46 +91,42 @@ export function AccountForm({
   };
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.separator,
-        },
-      ]}
-      testID="account-form"
-    >
-      <Text style={[styles.heading, { color: colors.text }]}>
-        {isEditing ? 'Edit account' : 'Add account'}
-      </Text>
+    <View className="gap-4" testID="account-form">
+      {!hideHeading ? (
+        <Text
+          className="text-base leading-[22px] font-sans-semibold text-foreground"
+          style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+        >
+          {isEditing ? 'Edit account' : 'Add account'}
+        </Text>
+      ) : null}
 
       {/* Name Field */}
       <Controller
         control={control}
         name="name"
         render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Name</Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.fill,
-                  borderColor: error ? colors.danger : colors.separator,
-                  color: colors.text,
-                },
-              ]}
+          <View className="gap-1.5">
+            <Text
+              className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+              style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+            >
+              Name
+            </Text>
+            <Input
               placeholder="e.g. Maybank, Wallet, SPayLater"
-              placeholderTextColor={colors.textTertiary}
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
               editable={!submitting}
+              style={error ? { borderColor: colors.danger } : undefined}
               testID="account-form-name"
             />
             {error ? (
-              <Text style={[styles.fieldError, { color: colors.danger }]}>
+              <Text
+                className="text-xs leading-4 font-sans-medium text-destructive"
+                style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+              >
                 {error.message}
               </Text>
             ) : null}
@@ -140,9 +139,14 @@ export function AccountForm({
         control={control}
         name="type"
         render={({ field: { value, onChange } }) => (
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Type</Text>
-            <View style={styles.chipWrap}>
+          <View className="gap-1.5">
+            <Text
+              className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+              style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+            >
+              Type
+            </Text>
+            <View className="flex-row flex-wrap gap-2">
               {ACCOUNT_TYPES.map((type) => {
                 const selected = value === type;
                 return (
@@ -174,30 +178,34 @@ export function AccountForm({
         control={control}
         name="initialBalance"
         render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>
+          <View className="gap-1.5">
+            <Text
+              className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+              style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+            >
               {isCredit ? 'Owed now (RM)' : 'Initial balance (RM)'}
             </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.fill,
-                  borderColor: error ? colors.danger : colors.separator,
-                  color: colors.text,
-                },
-              ]}
+            <Input
               keyboardType="decimal-pad"
               placeholder="0.00"
-              placeholderTextColor={colors.textTertiary}
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
               editable={!submitting}
+              style={[
+                {
+                  fontFamily: geistWeights.medium,
+                  fontVariant: tabularNumsVariant,
+                },
+                error ? { borderColor: colors.danger } : undefined,
+              ]}
               testID="account-form-balance"
             />
             {error ? (
-              <Text style={[styles.fieldError, { color: colors.danger }]}>
+              <Text
+                className="text-xs leading-4 font-sans-medium text-destructive"
+                style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+              >
                 {error.message}
               </Text>
             ) : null}
@@ -207,19 +215,33 @@ export function AccountForm({
 
       {/* Billing Cycle Steppers for Credit Accounts */}
       {isCredit ? (
-        <View style={styles.cycleSection}>
-          <Text style={[styles.subheading, { color: colors.text }]}>Billing cycle</Text>
+        <View
+          className="border-t border-border pt-3 gap-2.5"
+          style={{ borderTopColor: colors.separator }}
+        >
+          <Text
+            className="text-sm leading-[19px] font-sans-semibold text-foreground"
+            style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+          >
+            Billing cycle
+          </Text>
 
           <Controller
             control={control}
             name="statementDay"
             render={({ field: { value, onChange } }) => (
-              <View style={styles.stepperRow}>
-                <View style={styles.stepperLabelCol}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+              <View className="flex-row items-center justify-between py-1 gap-3">
+                <View className="flex-1 min-w-0 gap-0.5">
+                  <Text
+                    className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+                    style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+                  >
                     Statement day
                   </Text>
-                  <Text style={[styles.hint, { color: colors.textTertiary }]}>
+                  <Text
+                    className="text-[11px] leading-[15px] font-sans text-muted-foreground"
+                    style={{ color: colors.textTertiary }}
+                  >
                     Day of month bill closes
                   </Text>
                 </View>
@@ -240,12 +262,18 @@ export function AccountForm({
             control={control}
             name="dueDay"
             render={({ field: { value, onChange } }) => (
-              <View style={styles.stepperRow}>
-                <View style={styles.stepperLabelCol}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+              <View className="flex-row items-center justify-between py-1 gap-3">
+                <View className="flex-1 min-w-0 gap-0.5">
+                  <Text
+                    className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+                    style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+                  >
                     Due day
                   </Text>
-                  <Text style={[styles.hint, { color: colors.textTertiary }]}>
+                  <Text
+                    className="text-[11px] leading-[15px] font-sans text-muted-foreground"
+                    style={{ color: colors.textTertiary }}
+                  >
                     31 = end of month
                   </Text>
                 </View>
@@ -265,24 +293,29 @@ export function AccountForm({
       ) : null}
 
       {/* Actions */}
-      <View style={styles.actions}>
-        <PrimaryButton
+      <View className="gap-2.5 pt-1">
+        <Button
           label={isEditing ? 'Save changes' : 'Add account'}
-          loading={submitting}
+          variant="primary"
+          busy={submitting}
+          disabled={submitting}
           onPress={handleSubmit(onValid)}
           testID="account-form-submit"
         />
-        <View style={styles.buttonRow}>
-          <TextLinkButton
+        <View className="flex-row items-center gap-2.5">
+          <Button
             label="Cancel"
+            variant="secondary"
+            flex
             disabled={submitting}
             onPress={onCancel}
             testID="account-form-cancel"
           />
           {isEditing && onDelete ? (
-            <TextLinkButton
+            <Button
               label="Delete account"
-              textStyle={{ color: colors.danger }}
+              variant="destructive"
+              flex
               disabled={submitting}
               onPress={onDelete}
               testID="account-form-delete"
@@ -293,86 +326,3 @@ export function AccountForm({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    gap: 14,
-    marginBottom: 16,
-  },
-  heading: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  subheading: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    marginBottom: 4,
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  hint: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: geistWeights.regular,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    fontFamily: geistWeights.medium,
-    fontVariant: tabularNumsVariant,
-    minHeight: 44,
-  },
-  fieldError: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.medium,
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  cycleSection: {
-    borderTopWidth: 1,
-    borderTopColor: 'transparent',
-    gap: 10,
-    paddingTop: 4,
-  },
-  stepperRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  stepperLabelCol: {
-    flex: 1,
-    gap: 2,
-  },
-  actions: {
-    gap: 12,
-    marginTop: 6,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-});

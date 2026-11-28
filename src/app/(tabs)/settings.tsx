@@ -1,12 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthProvider';
@@ -21,16 +14,18 @@ import type { AIProviderName } from '@/ai/types';
 import { AccountForm } from '@/components/AccountForm';
 import { CategoryAddSheet } from '@/components/CategoryAddSheet';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { CategoryChip } from '@/components/ui/CategoryChip';
 import { useToast } from '@/components/ToastProvider';
-import { formatSen } from '@/utils/money';
-import { accountShades, geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { accountShades, geistWeights, useTheme } from '@/theme';
 
 import { AccountSwatch, type AccountCardType } from '@/components/ui/AccountSwatch';
-import { Chip } from '@/components/ui/Chip';
+import { Button } from '@/components/ui/Button';
 import { Glyph } from '@/components/ui/Glyph';
+import { Money } from '@/components/ui/Money';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { SettingsGroup, SettingsRow } from '@/components/ui/SettingsGroup';
-import { TextLinkButton } from '@/components/ui/TextLinkButton';
+import { Sheet } from '@/components/ui/Sheet';
+import { Text } from '@/components/ui/text';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -210,55 +205,66 @@ export default function SettingsScreen() {
       ? 'Gemini'
       : 'DeepSeek'
     : 'None';
-  const hasActiveKey = activeAiProvider ? Boolean(aiSuffixes[activeAiProvider as ConfigurableAIProvider]) : false;
+  const hasActiveKey = activeAiProvider
+    ? Boolean(aiSuffixes[activeAiProvider as ConfigurableAIProvider])
+    : false;
 
   const shades = accountShades(accounts);
+  const accountSheetVisible = showAddForm || Boolean(editingAccount);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.bg }]} testID="settings-screen">
+    <View
+      className="flex-1 bg-background"
+      style={{ backgroundColor: colors.bg }}
+      testID="settings-screen"
+    >
       {/* Top Bar */}
       <View
-        style={[
-          styles.topBar,
-          {
-            paddingTop: Math.max(insets.top, 16) + 4,
-            borderBottomColor: colors.separator,
-          },
-        ]}
+        className="flex-row items-center justify-between px-4 pb-3 border-b border-border"
+        style={{
+          paddingTop: Math.max(insets.top, 16) + 4,
+          borderBottomColor: colors.separator,
+        }}
       >
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Back to Home"
-          style={styles.backButton}
+          className="flex-row items-center gap-1 min-h-[44px] min-w-[64px]"
           testID="settings-back-button"
         >
           <Glyph name="back" size={18} color={colors.link} strokeWidth={2.2} />
-          <Text style={[styles.backText, { color: colors.link }]}>Home</Text>
+          <Text
+            className="text-[15px] leading-5 font-sans-medium"
+            style={{ color: colors.link, fontFamily: geistWeights.medium }}
+          >
+            Home
+          </Text>
         </Pressable>
 
         <Text
           numberOfLines={1}
-          style={[styles.topBarTitle, { color: colors.text }]}
+          className="text-[15px] leading-5 font-sans-semibold text-foreground text-center"
+          style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
         >
           Settings
         </Text>
 
-        <View style={styles.topBarSpacer} />
+        <View className="min-w-[64px]" />
       </View>
 
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom: Math.max(insets.bottom, 24) + 64,
-          },
-        ]}
+        className="flex-1"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          gap: 20,
+          paddingBottom: Math.max(insets.bottom, 24) + 24,
+        }}
       >
         {/* APPEARANCE SECTION */}
         <SettingsGroup title="Appearance">
-          <View style={styles.appearanceWrap}>
+          <View className="p-3.5 gap-2.5">
             <SegmentedControl
               options={[
                 { value: 'system', label: 'System' },
@@ -270,7 +276,8 @@ export default function SettingsScreen() {
               testID="settings-theme-segmented"
             />
             <Text
-              style={[styles.helperText, { color: colors.textTertiary }]}
+              className="text-xs leading-4 font-sans text-muted-foreground"
+              style={{ color: colors.textTertiary }}
             >
               {THEME_HELPERS[theme.mode]}
             </Text>
@@ -284,9 +291,8 @@ export default function SettingsScreen() {
             footnote="Credit card and pay-later balances are amounts owed. Set the statement and due day on each."
             testID="settings-accounts-list"
           >
-            {accounts.map((acc, index) => {
+            {accounts.map((acc) => {
               const isCredit = acc.type === 'credit_card' || acc.type === 'paylater';
-              const isLast = !showAddForm && !editingAccount && index === accounts.length - 1;
 
               let kindLine = 'Account';
               if (acc.type === 'bank') kindLine = 'Bank';
@@ -302,27 +308,32 @@ export default function SettingsScreen() {
                 <SettingsRow
                   key={acc.id}
                   minHeight={56}
-                  isLast={isLast}
-                  left={<AccountSwatch accountType={acc.type as AccountCardType} shade={shades.get(acc.id)} variant="settings" />}
+                  left={
+                    <AccountSwatch
+                      accountType={acc.type as AccountCardType}
+                      shade={shades.get(acc.id)}
+                      variant="settings"
+                    />
+                  }
                   label={acc.name}
                   sublabel={kindLine}
                   value={
-                    <View style={styles.accountRight}>
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.accountAmount, { color: colors.text }]}
+                    <View className="items-end gap-0.5">
+                      <Money
+                        amountInSen={acc.balanceSen}
+                        size="body"
                         testID={`account-balance-${acc.id}`}
-                      >
-                        {formatSen(acc.balanceSen)}
-                      </Text>
+                      />
                       <Text
                         numberOfLines={1}
-                        style={[styles.accountAmountLabel, { color: colors.textSecondary }]}
+                        className="text-[11px] leading-[14px] font-sans text-muted-foreground"
+                        style={{ color: colors.textSecondary }}
                       >
                         {isCredit ? 'Owed' : 'Balance'}
                       </Text>
                     </View>
                   }
+                  chevron
                   onPress={() => {
                     setEditingAccount(acc);
                     setShowAddForm(false);
@@ -332,54 +343,50 @@ export default function SettingsScreen() {
               );
             })}
 
-            {!showAddForm && !editingAccount ? (
-              <SettingsRow
-                label="+ Add account"
-                minHeight={48}
-                isLast
-                onPress={() => {
-                  setShowAddForm(true);
-                  setEditingAccount(null);
-                }}
-                testID="settings-add-account"
-              />
-            ) : null}
+            <SettingsRow
+              label="+ Add account"
+              minHeight={48}
+              isLast
+              onPress={() => {
+                setShowAddForm(true);
+                setEditingAccount(null);
+              }}
+              testID="settings-add-account"
+            />
           </SettingsGroup>
         </View>
-
-        {/* Account Edit / Add Form */}
-        {showAddForm || editingAccount ? (
-          <AccountForm
-            initialAccount={editingAccount}
-            onSubmit={handleSaveAccount}
-            submitting={submitting}
-            onCancel={() => {
-              setShowAddForm(false);
-              setEditingAccount(null);
-            }}
-            onDelete={editingAccount ? handleDeleteEditingAccount : undefined}
-          />
-        ) : null}
 
         {/* CATEGORIES SECTION */}
         <SettingsGroup
           title="Categories"
           headerRight={
-            <TextLinkButton
+            <Button
+              variant="link"
+              size="sm"
               label={isEditingCats ? 'Done' : 'Edit'}
-              onPress={() => setIsEditingCats(!isEditingCats)}
+              onPress={() => {
+                setIsEditingCats(!isEditingCats);
+                if (isEditingCats) setSelectedCats(new Set());
+              }}
               testID="settings-categories-edit-toggle"
             />
           }
+          footnote={
+            isEditingCats
+              ? 'Tap categories to select them for deletion.'
+              : undefined
+          }
         >
-          <View style={styles.categoriesContent}>
-            <View style={styles.categoriesChipsWrap}>
+          <View className="p-3.5 gap-3">
+            <View className="flex-row flex-wrap gap-2">
               {categories.map((cat) => {
                 const isSelected = selectedCats.has(cat.id);
                 return (
-                  <Chip
+                  <CategoryChip
                     key={cat.id}
                     label={cat.name}
+                    categoryId={cat.id}
+                    icon={cat.icon}
                     selected={isSelected}
                     onPress={() => {
                       if (isEditingCats) {
@@ -391,30 +398,25 @@ export default function SettingsScreen() {
                 );
               })}
 
-              <Pressable
+              <CategoryChip
+                label="+ Add"
+                dashed
+                icon="add-circle-outline"
                 onPress={() => setAddCatOpen(true)}
-                style={[
-                  styles.addChip,
-                  {
-                    backgroundColor: colors.fill,
-                    borderColor: colors.chipBorder,
-                  },
-                ]}
                 testID="settings-categories-add"
-              >
-                <Text style={[styles.addChipText, { color: colors.text }]}>+ Add</Text>
-              </Pressable>
+              />
             </View>
 
             {isEditingCats && selectedCats.size > 0 ? (
-              <View style={styles.deleteCatsWrap}>
-                <TextLinkButton
-                  label={`Delete selected (${selectedCats.size})`}
-                  textStyle={{ color: colors.danger }}
-                  onPress={() => setConfirmDeleteCats(true)}
-                  testID="settings-categories-delete-btn"
-                />
-              </View>
+              <Button
+                label={`Delete selected (${selectedCats.size})`}
+                variant="destructive"
+                size="sm"
+                icon="trash-outline"
+                onPress={() => setConfirmDeleteCats(true)}
+                className="self-start"
+                testID="settings-categories-delete-btn"
+              />
             ) : null}
           </View>
         </SettingsGroup>
@@ -454,12 +456,20 @@ export default function SettingsScreen() {
             />
           </SettingsGroup>
 
-          {/* Test contract helpers: hidden from visual display, read by test suite */}
-          <View style={styles.hiddenTestHelper}>
-            <Text testID="settings-ai-status-gemini">
+          {/* Per-provider key status */}
+          <View className="mx-1 mt-2 gap-0.5">
+            <Text
+              className="text-xs leading-4 font-sans-medium"
+              style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+              testID="settings-ai-status-gemini"
+            >
               {aiSuffixes.gemini ? 'Gemini · key configured' : 'Gemini · key not configured'}
             </Text>
-            <Text testID="settings-ai-status-deepseek">
+            <Text
+              className="text-xs leading-4 font-sans-medium"
+              style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+              testID="settings-ai-status-deepseek"
+            >
               {aiSuffixes.deepseek ? 'DeepSeek · key configured' : 'DeepSeek · key not configured'}
             </Text>
           </View>
@@ -482,6 +492,38 @@ export default function SettingsScreen() {
         </SettingsGroup>
       </ScrollView>
 
+      {/* Account Add / Edit Sheet */}
+      <Sheet
+        visible={accountSheetVisible}
+        onClose={() => {
+          if (submitting) return;
+          setShowAddForm(false);
+          setEditingAccount(null);
+        }}
+        title={editingAccount ? 'Edit account' : 'Add account'}
+        showClose
+        cardTestID="account-form-sheet"
+      >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={{ maxHeight: 540 }}
+        >
+          <AccountForm
+            key={editingAccount?.id ?? 'new'}
+            initialAccount={editingAccount}
+            hideHeading
+            onSubmit={handleSaveAccount}
+            submitting={submitting}
+            onCancel={() => {
+              setShowAddForm(false);
+              setEditingAccount(null);
+            }}
+            onDelete={editingAccount ? handleDeleteEditingAccount : undefined}
+          />
+        </ScrollView>
+      </Sheet>
+
       {/* Category Add Sheet */}
       <CategoryAddSheet
         visible={addCatOpen}
@@ -501,104 +543,3 @@ export default function SettingsScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 44,
-    minWidth: 64,
-  },
-  backText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontFamily: geistWeights.medium,
-    fontWeight: '500',
-  },
-  topBarTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    textAlign: 'center',
-  },
-  topBarSpacer: {
-    minWidth: 64,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 20,
-  },
-  appearanceWrap: {
-    padding: 14,
-    gap: 10,
-  },
-  helperText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  accountRight: {
-    alignItems: 'flex-end',
-    gap: 1,
-  },
-  accountAmount: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  accountAmountLabel: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontFamily: geistWeights.regular,
-  },
-  categoriesContent: {
-    padding: 14,
-    gap: 12,
-  },
-  categoriesChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  addChip: {
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addChipText: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontFamily: geistWeights.medium,
-    fontWeight: '500',
-  },
-  deleteCatsWrap: {
-    paddingTop: 4,
-    alignItems: 'flex-start',
-  },
-  hiddenTestHelper: {
-    display: 'none',
-  },
-});

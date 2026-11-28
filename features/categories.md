@@ -17,7 +17,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/settings.tsx` (Categories group), `src/app/expenses/new.tsx` (passes `onCreateCategory` / `onDeleteCategory`) |
-| Components | `src/components/CategoryAddSheet.tsx`, `src/components/ExpenseForm.tsx` (chips, long-press delete), `src/components/ui/CategoryTile.tsx`, `src/components/categoryMeta.ts` (`categoryColor`, `CATEGORY_ICON_CHOICES`) |
+| Components | `src/components/CategoryAddSheet.tsx`, `src/components/ExpenseForm.tsx` (chips, long-press delete), `src/components/ui/CategoryChip.tsx` (the single category pill, built on `Chip`; used in the expense form, Expenses filter sheet + pill, Analytics filter row, Settings), `src/components/ui/CategoryTile.tsx` (square icon tile for detail/edit headers and breakdown rows, not a chip), `src/components/categoryMeta.ts` (`categoryColorFor`, `useCategoryColor`, `CATEGORY_ICON_CHOICES`) |
 | Theme | `categoryPalette` in `src/theme/colors.ts` |
 | Service | `src/services/CategoryService.ts` |
 | Repository | `src/repositories/drizzle/categoryRepository.ts`; commitment tx helpers `getCategoryByName` / `insertCategory` in `src/repositories/drizzle/commitmentRepository.ts` |
@@ -33,7 +33,7 @@
 - `CategoryService.delete`: idempotent for unknown ids; refuses **Other** and **Debt / Repayment** (matched by trimmed lowercase name). The expense form hides the delete affordance only for Debt / Repayment; deleting Other there surfaces the service error.
 - **Delete never cascades or reassigns.** `remove()` runs `PRAGMA foreign_keys = OFF` for the single DELETE and turns it back ON in `finally`. Expenses keep a dangling `category_id`; UIs render `'Uncategorized'` (expense detail/edit, AI snapshot in `src/services/toAskSnapshot.ts`) or fall back to the description.
 - `ExpenseService` create/update requires the category to exist (`'unknown category'`), so editing an expense whose category was deleted requires picking a new one.
-- Colors: `categoryPalette` has 12 entries index-aligned with seed ids 1..12; ids beyond wrap (`(id - 1) % 12`). `categoryColor()` always returns the dark-theme `darkFg`; `CategoryTile` picks `lightTile`/`lightFg` in light mode.
+- Colors: `categoryPalette` has 12 entries index-aligned with seed ids 1..12; ids beyond wrap (`(id - 1) % 12`). `categoryColorFor(id, scheme)` / `useCategoryColor()` are theme-aware (`categoryColor()` is deprecated, dark-only); `CategoryTile` picks `lightTile`/`lightFg` in light mode.
 - The commitment payment expense is always filed under Debt / Repayment (looked up by name).
 
 ## Tests
