@@ -5,14 +5,18 @@
  * confirming. Confirm credits every wallet in one transaction (service).
  */
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 import type { PaycheckPlanView } from '@/services/PayrollService';
 import { draftSplit, lineInputOf } from '@/services/PayrollService';
 import { formatSen, formatSenInput, parseMoneyToSen } from '@/utils/money';
-import { geistWeights, spacing, tabularNumsVariant, typography, useTheme } from '@/theme';
+import { accountShades } from '@/theme';
 import { MoneyInput } from './MoneyInput';
-import { Sheet } from '@/components/ui/Sheet';
+import { AccountSwatch, type AccountCardType } from '@/components/ui/AccountSwatch';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Sheet } from '@/components/ui/Sheet';
+import { Text } from '@/components/ui/text';
+import { haptics } from '@/utils/haptics';
 
 export interface PayslipSheetProps {
   visible: boolean;
@@ -30,17 +34,23 @@ function safeSen(text: string): number {
 }
 
 export function PayslipSheet({ visible, view, onConfirm, onCancel }: PayslipSheetProps) {
-  const { colors } = useTheme();
   const [amount, setAmount] = useState(() => formatSenInput(view.plan.netPaySen));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const netPaySen = safeSen(amount);
-  const names = useMemo(() => {
-    const map = new Map(view.lines.map((l) => [l.account.id, l.account.name]));
-    if (view.leftoverAccount) map.set(view.leftoverAccount.id, view.leftoverAccount.name);
+
+  const accountMap = useMemo(() => {
+    const map = new Map(view.lines.map((l) => [l.account.id, l.account]));
+    if (view.leftoverAccount) map.set(view.leftoverAccount.id, view.leftoverAccount);
     return map;
   }, [view]);
+
+  const shades = useMemo(
+    () => accountShades(Array.from(accountMap.values())),
+    [accountMap],
+  );
+
   const split = useMemo(
     () =>
       draftSplit(
@@ -61,6 +71,7 @@ export function PayslipSheet({ visible, view, onConfirm, onCancel }: PayslipShee
     setError(null);
     try {
       await onConfirm(netPaySen);
+      haptics.paymentSuccess();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
       setSaving(false);
@@ -72,12 +83,16 @@ export function PayslipSheet({ visible, view, onConfirm, onCancel }: PayslipShee
       visible={visible}
       onClose={onCancel}
       title="Payslip received"
+      showClose
       titleTestID="payslip-title"
       cardTestID="payslip-sheet"
     >
-      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+      <Text
+        className="text-xs leading-4 font-sans text-muted-foreground mb-3"
+      >
         {view.plan.name} · net pay you received
       </Text>
+
       <MoneyInput
         value={amount}
         onChangeValue={(next) => {
@@ -91,54 +106,90 @@ export function PayslipSheet({ visible, view, onConfirm, onCancel }: PayslipShee
         testID="payslip-amount"
       />
 
-      <View style={styles.list}>
-        {split.credits.map((credit) => (
-          <View key={credit.accountId} style={styles.row} testID={`payslip-credit-${credit.accountId}`}>
-            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-              {names.get(credit.accountId) ?? 'Account'}
-              {credit.leftoverSen > 0 ? (
-                <Text style={{ color: colors.textTertiary }}> · leftover</Text>
+      <Card
+        className="bg-secondary/60 border-border rounded-2xl p-4 gap-2.5 my-4"
+      >
+        {split.credits.map((credit) => {
+          const acc = accountMap.get(credit.accountId);
+          return (
+            <View
+              key={credit.accountId}
+              className="flex-row items-center justify-between gap-2.5"
+              testID={`payslip-credit-${credit.accountId}`}
+            >
+              {acc ? (
+                <AccountSwatch
+                  accountType={acc.type as AccountCardType}
+                  shade={shades.get(acc.id)}
+                />
               ) : null}
-            </Text>
-            <Text style={[styles.money, { color: colors.text }]}>+{formatSen(credit.amountSen)}</Text>
-          </View>
-        ))}
+              <Text
+                className="flex-1 text-sm font-sans-medium text-foreground"
+                numberOfLines={1}
+              >
+                {acc?.name ?? 'Account'}
+                {credit.leftoverSen > 0 ? (
+                  <Text
+                    className="text-xs font-sans text-muted-foreground"
+                  >
+                    {' '}
+                    · leftover
+                  </Text>
+                ) : null}
+              </Text>
+              <Text
+                className="text-sm font-sans-semibold text-primary tabular-nums"
+              >
+                +{formatSen(credit.amountSen)}
+              </Text>
+            </View>
+          );
+        })}
+
         {!view.leftoverAccount && split.leftoverSen > 0 ? (
-          <Text style={[styles.note, { color: colors.textTertiary }]}>
+          <Text
+            className="text-xs leading-4 font-sans text-muted-foreground"
+          >
             {formatSen(split.leftoverSen)} stays unallocated.
           </Text>
         ) : null}
-      </View>
+      </Card>
 
       {overAllocated ? (
-        <Text style={[styles.note, { color: colors.danger }]} testID="payslip-over">
+        <Text
+          className="text-xs leading-4 font-sans-medium text-destructive mb-3"
+          testID="payslip-over"
+        >
           The fixed lines need {formatSen(-split.leftoverSen)} more than this pay.
         </Text>
       ) : null}
+
       {error ? (
-        <Text style={[styles.note, { color: colors.danger }]} testID="payslip-error">
+        <Text
+          className="text-xs leading-4 font-sans-medium text-destructive mb-3"
+          testID="payslip-error"
+        >
           {error}
         </Text>
       ) : null}
 
-      <Button
-        label="Add to wallets"
-        variant="primary"
-        busy={saving}
-        disabled={saving || overAllocated || netPaySen <= 0}
-        onPress={() => void confirm()}
-        testID="payslip-confirm"
-      />
-      <Button label="Cancel" variant="secondary" disabled={saving} onPress={onCancel} testID="payslip-cancel" />
+      <View className="gap-2.5">
+        <Button
+          label="Add to wallets"
+          variant="primary"
+          busy={saving}
+          disabled={saving || overAllocated || netPaySen <= 0}
+          onPress={() => void confirm()}
+          testID="payslip-confirm"
+        />
+        <Button
+          label="Cancel"
+          variant="secondary"
+          disabled={saving}
+          onPress={onCancel}
+          testID="payslip-cancel"
+        />
+      </View>
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  subtitle: { fontSize: typography.caption, fontFamily: geistWeights.regular, marginBottom: spacing.sm },
-  list: { gap: spacing.sm, marginVertical: spacing.lg },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  name: { flex: 1, fontSize: typography.body, fontFamily: geistWeights.medium },
-  money: { fontSize: typography.body, fontFamily: geistWeights.semiBold, fontVariant: tabularNumsVariant },
-  note: { fontSize: typography.caption, fontFamily: geistWeights.regular, marginBottom: spacing.sm },
-});
