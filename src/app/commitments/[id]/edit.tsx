@@ -8,7 +8,8 @@
  * updated name/dates/amounts show immediately.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { repositories } from '@/db';
@@ -19,11 +20,13 @@ import {
   type CommitmentFormValues,
   type CommitmentKind,
 } from '@/components/CommitmentForm';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { useToast } from '@/components/ToastProvider';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SkeletonCard } from '@/components/ui/Skeleton';
 import { formatSenInput } from '@/utils/money';
 import type { CommitmentInput } from '@/repositories/types';
-import { geistWeights, useTheme } from '@/theme';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -47,10 +50,10 @@ function commitmentToFormValues(commitment: Commitment): Partial<CommitmentFormV
 
 export default function EditCommitmentScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { authService } = useAuth();
   const toast = useToast();
-  const { colors } = useTheme();
   const commitmentId = Number(id);
 
   const service = useMemo(() => {
@@ -101,35 +104,37 @@ export default function EditCommitmentScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View
+        className="flex-1 bg-background pt-4"
+      >
+        <SkeletonCard />
+        <SkeletonCard />
       </View>
     );
   }
 
   if (loadError || !commitment) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>
-          {loadError ?? 'Commitment not found'}
-        </Text>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backLink}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.backLinkLabel, { color: colors.link }]}>Back</Text>
-        </Pressable>
+      <View
+        className="flex-1 bg-background justify-center"
+      >
+        <EmptyState
+          icon="alert-circle-outline"
+          headline={loadError ?? 'Commitment not found'}
+          buttonLabel="Back"
+          onButtonPress={() => router.back()}
+        />
       </View>
     );
   }
 
   return (
     <KeyboardScreen>
-      <ScrollView
-        style={[styles.container, { backgroundColor: colors.bg }]}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAwareScrollView
+        contentContainerStyle={{
+          padding: 16,
+          paddingBottom: Math.max(32, insets.bottom + 16),
+        }}
         testID="edit-commitment-screen"
       >
         <CommitmentForm
@@ -139,41 +144,7 @@ export default function EditCommitmentScreen() {
           onCancel={() => router.back()}
           defaults={commitmentToFormValues(commitment)}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </KeyboardScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    marginBottom: 16,
-  },
-  backLink: {
-    padding: 8,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  backLinkLabel: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-});

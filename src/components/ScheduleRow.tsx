@@ -1,8 +1,13 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { CommitmentPayment } from '@/db/schema';
 import type { ScheduledPayment } from '@/engine/commitments';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { formatDayLabel } from '@/utils/dates';
 import { formatSen, spokenMoneyLabel } from '@/utils/money';
 import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
@@ -20,6 +25,51 @@ export interface ScheduleRowProps {
   busy: boolean;
   onMarkPaid(slot: ScheduledPayment): void;
   onUnPay(payment: CommitmentPayment): void;
+  /** Render as a divided row inside a parent grouped Card instead of a standalone Card. */
+  grouped?: boolean;
+  /** Last row of a grouped Card (no bottom divider). */
+  isLast?: boolean;
+}
+
+interface ShellProps {
+  grouped: boolean;
+  isLast: boolean;
+  danger: boolean;
+  testID: string;
+  children: React.ReactNode;
+}
+
+function RowShell({ grouped, isLast, danger, testID, children }: ShellProps) {
+  const { colors } = useTheme();
+  if (grouped) {
+    return (
+      <View
+        className={cn(
+          'p-3.5 flex-row items-center gap-3',
+          danger && 'bg-destructive/10',
+        )}
+        style={
+          isLast ? undefined : { borderBottomColor: colors.separator, borderBottomWidth: 1 }
+        }
+        testID={testID}
+      >
+        {children}
+      </View>
+    );
+  }
+  return (
+    <Card
+      tone={danger ? 'danger' : 'plain'}
+      className="p-3.5 mb-2.5 flex-row items-center gap-3"
+      style={{
+        backgroundColor: colors.surface,
+        borderColor: danger ? colors.danger : colors.separator,
+      }}
+      testID={testID}
+    >
+      {children}
+    </Card>
+  );
 }
 
 export function ScheduleRow({
@@ -31,248 +81,147 @@ export function ScheduleRow({
   busy,
   onMarkPaid,
   onUnPay,
+  grouped = false,
+  isLast = false,
 }: ScheduleRowProps) {
   const { colors } = useTheme();
 
   if (payment) {
     return (
-      <View
-        style={[
-          styles.row,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.separator,
-          },
-        ]}
-        testID="schedule-row-paid"
-      >
-        <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
-        <View style={styles.body}>
-          <View style={styles.line}>
+      <RowShell grouped={grouped} isLast={isLast} danger={false} testID="schedule-row-paid">
+        <View
+          className="w-9 h-9 rounded-full items-center justify-center border border-primary/25 bg-primary/15"
+          style={{ backgroundColor: colors.selectedBg, borderColor: colors.accent }}
+        >
+          <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
+        </View>
+
+        <View className="flex-1 min-w-0 gap-0.5">
+          <View className="flex-row items-center gap-2">
             <Text
-              style={[
-                styles.amount,
-                { color: colors.text },
-              ]}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.7}
               accessibilityLabel={`Payment, ${spokenMoneyLabel(payment.amountSen)}`}
+              className="text-[15px] leading-5 font-sans-bold tabular-nums text-foreground"
+              style={{
+                color: colors.text,
+                fontFamily: geistWeights.bold,
+                fontVariant: tabularNumsVariant,
+              }}
             >
               {formatSen(payment.amountSen)}
             </Text>
-            <Text style={[styles.paidLabel, { color: colors.accent }]}>Paid</Text>
+            <Badge variant="success" label="Paid" className="px-2 py-0" />
           </View>
           <Text
             numberOfLines={1}
-            style={[styles.meta, { color: colors.textTertiary }]}
+            className="text-xs leading-4 text-muted-foreground"
+            style={{ color: colors.textTertiary }}
           >
             {formatDayLabel(payment.dueDate)} · paid {formatDayLabel(payment.paidDate ?? payment.dueDate)}
             {accountName ? ` · ${accountName}` : ''}
           </Text>
         </View>
-        <TouchableOpacity
+
+        <Button
+          variant="outline"
+          size="sm"
           onPress={() => onUnPay(payment)}
           disabled={busy}
-          activeOpacity={0.7}
-          style={[
-            styles.unpay,
-            {
-              borderColor: colors.danger,
-              backgroundColor: colors.fillStrong,
-            },
-          ]}
-          accessibilityRole="button"
+          accessibilityLabel="Un-pay"
           testID="schedule-row-unpay"
+          className="min-h-[44px] px-3 rounded-xl border-destructive/40"
+          style={{ borderColor: colors.danger }}
         >
-          <Ionicons name="arrow-undo-outline" size={14} color={colors.danger} />
-          <Text style={[styles.unpayLabel, { color: colors.danger }]}>Un-pay</Text>
-        </TouchableOpacity>
-      </View>
+          <View className="flex-row items-center gap-1">
+            <Ionicons name="arrow-undo-outline" size={14} color={colors.danger} />
+            <Text
+              className="text-xs leading-4 font-sans-bold text-destructive"
+              style={{ color: colors.danger, fontFamily: geistWeights.bold }}
+            >
+              Un-pay
+            </Text>
+          </View>
+        </Button>
+      </RowShell>
     );
   }
 
   return (
-    <View
-      style={[
-        styles.row,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.separator,
-        },
-      ]}
-      testID="schedule-row-upcoming"
-    >
-      <Ionicons
-        name="calendar-outline"
-        size={18}
-        color={overdue ? colors.danger : colors.textTertiary}
-      />
-      <View style={styles.body}>
-        <View style={styles.line}>
+    <RowShell grouped={grouped} isLast={isLast} danger={overdue} testID="schedule-row-upcoming">
+      <View
+        className={cn(
+          'w-9 h-9 rounded-full items-center justify-center border',
+          overdue ? 'bg-destructive/15 border-destructive/30' : 'bg-secondary border-border',
+        )}
+        style={{
+          backgroundColor: colors.fill,
+          borderColor: overdue ? colors.danger : colors.separator,
+        }}
+      >
+        <Ionicons
+          name="calendar-outline"
+          size={18}
+          color={overdue ? colors.danger : colors.textSecondary}
+        />
+      </View>
+
+      <View className="flex-1 min-w-0 gap-1">
+        <View className="flex-row items-center gap-2">
           <Text
-            style={[
-              styles.amount,
-              { color: colors.text },
-            ]}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.7}
             accessibilityLabel={`Payment, ${spokenMoneyLabel(slot.amountSen)}`}
+            className="text-[15px] leading-5 font-sans-bold tabular-nums text-foreground"
+            style={{
+              color: colors.text,
+              fontFamily: geistWeights.bold,
+              fontVariant: tabularNumsVariant,
+            }}
           >
             {formatSen(slot.amountSen)}
           </Text>
           <Text
             numberOfLines={1}
-            style={[
-              styles.dueLabel,
-              { color: overdue ? colors.danger : colors.textSecondary },
-              overdue && styles.overdueLabel,
-            ]}
+            className={cn(
+              'text-xs leading-4',
+              overdue ? 'font-sans-bold text-destructive' : 'font-sans-semibold text-muted-foreground',
+            )}
+            style={{
+              color: overdue ? colors.danger : colors.textSecondary,
+              fontFamily: overdue ? geistWeights.bold : geistWeights.semiBold,
+            }}
           >
             {formatDayLabel(slot.dueDate)}
           </Text>
         </View>
+
         {overdue ? (
-          <Text
-            style={[
-              styles.overdueBadge,
-              {
-                color: colors.danger,
-                backgroundColor: colors.fillStrong,
-              },
-            ]}
-            testID="schedule-row-overdue"
-          >
-            Overdue
-          </Text>
+          <Badge variant="destructive" label="Overdue" className="px-2 py-0" testID="schedule-row-overdue" />
         ) : null}
       </View>
-      <TouchableOpacity
+
+      <Button
+        variant="default"
+        size="sm"
         onPress={() => onMarkPaid(slot)}
         disabled={busy || !canMarkPaid}
-        activeOpacity={0.7}
-        style={[
-          styles.markPaid,
-          {
-            backgroundColor: colors.accent,
-          },
-          (!canMarkPaid || busy) && styles.buttonDisabled,
-        ]}
-        accessibilityRole="button"
+        accessibilityLabel="Mark paid"
         testID="mark-paid-button"
+        className="min-h-[44px] px-3.5 rounded-xl"
       >
-        <View testID="schedule-row-mark-paid" style={styles.markPaidInner}>
+        <View testID="schedule-row-mark-paid" className="flex-row items-center gap-1">
           <Ionicons name="checkmark" size={14} color={colors.onAccent} />
           <Text
-            style={[
-              styles.markPaidLabel,
-              { color: colors.onAccent },
-            ]}
+            className="text-xs leading-4 font-sans-bold"
+            style={{ color: colors.onAccent, fontFamily: geistWeights.bold }}
           >
             Mark paid
           </Text>
         </View>
-      </TouchableOpacity>
-    </View>
+      </Button>
+    </RowShell>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 8,
-    minHeight: 52,
-  },
-  body: {
-    flex: 1,
-    minWidth: 0,
-  },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  amount: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    fontVariant: tabularNumsVariant,
-  },
-  paidLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  dueLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  overdueLabel: {
-    fontWeight: '700',
-  },
-  meta: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 2,
-    fontWeight: '400',
-  },
-  overdueBadge: {
-    alignSelf: 'flex-start',
-    marginTop: 4,
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '700',
-    overflow: 'hidden',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  markPaid: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    minHeight: 44,
-  },
-  markPaidInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  markPaidLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  unpay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    minHeight: 44,
-  },
-  unpayLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  buttonDisabled: {
-    opacity: 0.4,
-  },
-});

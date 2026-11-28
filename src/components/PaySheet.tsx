@@ -1,16 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import type { Account } from '@/db/schema';
 import { CreditBillService } from '@/services/CreditBillService';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { OptionTile } from '@/components/ui/OptionTile';
 import { type AccountCardType } from '@/components/ui/AccountSwatch';
 import { Sheet } from '@/components/ui/Sheet';
+import { Text } from '@/components/ui/text';
 import { MoneyInput } from '@/components/MoneyInput';
 import { useToast } from '@/components/ToastProvider';
 import { accountShades, geistWeights, tabularNumsVariant, useTheme } from '@/theme';
@@ -134,70 +132,112 @@ export function PaySheet({
       onClose={onClose}
       cardTestID={testID ?? 'pay-sheet'}
     >
-      <View style={styles.content}>
+      <View className="gap-4">
         {/* Caption */}
         <Text
           numberOfLines={1}
-          style={[styles.caption, { color: colors.textSecondary }]}
+          className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+          style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
           testID="pay-sheet-caption"
         >
           {account.name} · {bill.label}
         </Text>
 
         {/* Amount */}
-        {isEditing ? (
-          <View style={styles.moneyInputContainer}>
-            <MoneyInput
-              value={amountString}
-              onChangeValue={(next) => setAmountString(next)}
-              autoFocus
-              testID="pay-sheet-money-input"
-            />
-            {exceedsOutstanding ? (
-              <Text style={[styles.errorText, { color: colors.danger }]}>
-                Amount cannot exceed bill total ({formatSen(bill.outstandingSen)})
-              </Text>
-            ) : null}
-          </View>
-        ) : (
-          <Pressable
-            onPress={() => setIsEditing(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`Amount to pay: ${formatSen(amountSen)}. Tap to edit.`}
-            testID="pay-sheet-amount-tap"
-            style={styles.amountTouchable}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-              style={[styles.amountSheet, { color: colors.text }]}
-              testID="pay-sheet-amount"
+        <Card
+          className="p-4 gap-2"
+          style={{
+            backgroundColor: colors.fill,
+            borderColor: exceedsOutstanding ? colors.danger : colors.separator,
+          }}
+        >
+          {isEditing ? (
+            <View className="gap-1.5">
+              <MoneyInput
+                value={amountString}
+                onChangeValue={(next) => setAmountString(next)}
+                autoFocus
+                hasError={exceedsOutstanding}
+                testID="pay-sheet-money-input"
+              />
+              {exceedsOutstanding ? (
+                <Text
+                  className="text-xs leading-4 font-sans-medium text-destructive"
+                  style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+                >
+                  Amount cannot exceed bill total ({formatSen(bill.outstandingSen)})
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => setIsEditing(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Amount to pay: ${formatSen(amountSen)}. Tap to edit.`}
+              testID="pay-sheet-amount-tap"
+              className="min-h-[44px] flex-row items-center justify-between gap-2"
             >
-              {formatSen(amountSen)}
-            </Text>
-          </Pressable>
-        )}
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                className="flex-1 text-[34px] leading-10 font-sans-bold tracking-tight tabular-nums text-foreground"
+                style={{
+                  color: colors.text,
+                  fontFamily: geistWeights.bold,
+                  fontVariant: tabularNumsVariant,
+                }}
+                testID="pay-sheet-amount"
+              >
+                {formatSen(amountSen)}
+              </Text>
+              <View
+                className="flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.separator,
+                }}
+              >
+                <Ionicons name="pencil-outline" size={13} color={colors.textSecondary} />
+                <Text
+                  className="text-xs leading-4 font-sans-medium text-muted-foreground"
+                  style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+                >
+                  Edit
+                </Text>
+              </View>
+            </Pressable>
+          )}
+        </Card>
 
         {/* Explanation */}
-        <Text style={[styles.explanation, { color: colors.textTertiary }]}>
+        <Text
+          className="text-xs leading-4 text-muted-foreground"
+          style={{ color: colors.textTertiary }}
+        >
           Moves money from your account to {account.name}. No new expense — the purchases were already counted.
         </Text>
 
         {/* Pay From section */}
-        <View style={styles.payFromSection}>
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+        <View className="gap-2">
+          <Text
+            className="text-xs leading-4 font-sans-semibold uppercase tracking-wider text-muted-foreground"
+            style={{ color: colors.textSecondary, fontFamily: geistWeights.semiBold }}
+          >
             Pay from
           </Text>
 
-          <View style={styles.sourcesGrid}>
+          <View className="flex-row flex-wrap gap-2">
             {nonCreditSources.length === 0 ? (
-              <Text style={[styles.noSourcesText, { color: colors.textTertiary }]}>
+              <Text
+                className="text-[13px] leading-[18px] text-muted-foreground"
+                style={{ color: colors.textTertiary }}
+              >
                 No bank, cash, or e-wallet account available.
               </Text>
             ) : (
               nonCreditSources.map((src) => (
-                <View key={src.id} style={styles.sourceCol}>
+                <View key={src.id} className="flex-1 min-w-[140px]">
                   <OptionTile
                     name={src.name}
                     kind={formatSen(src.balanceSen)}
@@ -214,139 +254,30 @@ export function PaySheet({
         </View>
 
         {/* Buttons row */}
-        <View style={styles.buttonsRow}>
-          <TouchableOpacity
+        <View className="flex-row items-center gap-2.5 mt-2">
+          <Button
+            variant="secondary"
+            label="Cancel"
+            flex
             onPress={onClose}
             disabled={submitting}
-            accessibilityRole="button"
             accessibilityLabel="Cancel"
             testID="pay-sheet-cancel"
-            activeOpacity={0.8}
-            style={[
-              styles.cancelButton,
-              { backgroundColor: colors.fillStrong },
-            ]}
-          >
-            <Text style={[styles.cancelText, { color: colors.text }]}>Cancel</Text>
-          </TouchableOpacity>
+          />
 
-          <TouchableOpacity
+          <Button
+            variant="default"
+            label={submitting ? 'Paying...' : `Pay ${formatSen(amountSen)}`}
+            flex
+            className="flex-[2]"
             onPress={handlePay}
             disabled={!canPay}
-            accessibilityRole="button"
+            busy={submitting}
             accessibilityLabel={`Pay ${formatSen(amountSen)}`}
             testID="pay-sheet-confirm"
-            activeOpacity={0.8}
-            style={[
-              styles.payButton,
-              { backgroundColor: colors.accent },
-              !canPay && styles.buttonDisabled,
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[styles.payButtonText, { color: colors.onAccent }]}
-            >
-              {submitting ? 'Paying...' : `Pay ${formatSen(amountSen)}`}
-            </Text>
-          </TouchableOpacity>
+          />
         </View>
       </View>
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    gap: 16,
-  },
-  caption: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  amountTouchable: {
-    alignSelf: 'flex-start',
-    minHeight: 40,
-    justifyContent: 'center',
-  },
-  amountSheet: {
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.68,
-    fontVariant: tabularNumsVariant,
-  },
-  moneyInputContainer: {
-    gap: 4,
-  },
-  errorText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-  },
-  explanation: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-  },
-  payFromSection: {
-    gap: 8,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  sourcesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  sourceCol: {
-    flex: 1,
-    minWidth: 140,
-  },
-  noSourcesText: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  buttonsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  cancelButton: {
-    flex: 1,
-    height: 50,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  payButton: {
-    flex: 2,
-    height: 50,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  payButtonText: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  buttonDisabled: {
-    opacity: 0.4,
-  },
-});

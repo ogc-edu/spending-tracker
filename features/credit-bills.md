@@ -10,7 +10,7 @@
   - The month's bill covers the day after last month's statement day through this month's statement day.
   - Example: a pay-later cycle runs 21 Sep – 20 Oct; that is the October bill, due 31 Oct.
 - Split purchases (see [expenses](expenses.md)) put one part in each of the next N bills.
-- The **Due tab** shows one card per credit account, grouped under "Pay later" and "Credit cards". Each card shows the cycle text, total owed, and these bills:
+- The **Due tab** shows one card per credit account, in the "Credit & PayLater bills" section (`CommitmentPassCard`, account variant). Each card shows the cycle text, total owed, and these bills:
   - Every **unpaid** closed bill, each with a **Pay** pill.
   - If there are none, the most recent **paid** bill.
   - The **open** bill, labelled "Open · closes <date>".
@@ -23,7 +23,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/commitments.tsx` (Due tab: `buildCreditBillItems`, `formatCycleText`, `handleOpenPay`), `src/app/(tabs)/index.tsx` (Home account cards call `listBillsForAccount`) |
-| Components | `src/components/PaySheet.tsx`, `src/components/ui/CreditAccountCard.tsx`, `src/components/AccountForm.tsx` (cycle fields), `src/components/ExpenseForm.tsx` (split block and "Lands in the X – Y bills" footnote) |
+| Components | `src/components/PaySheet.tsx`, `src/components/ui/CommitmentPassCard.tsx`, `src/components/AccountForm.tsx` (cycle fields), `src/components/ExpenseForm.tsx` (split block and "Lands in the X – Y bills" footnote) |
 | Service | `src/services/CreditBillService.ts` (`listBillsForAccount`, `getBillsDueBefore`, `payBill`), `src/services/CashFlowService.ts` (merges bills into upcoming totals) |
 | Engine | `src/engine/creditBills.ts` (`deriveCreditBills`, `billCycleForDate`, `billCloseDate`, `billStartDate`, `billDueDate`, `splitInstallment`, `monthShift`) |
 | Repository | `src/repositories/types.ts` (`CreditBillRepository`, `CreditBillTx`), `src/repositories/drizzle/creditBillRepository.ts`; expenses and instalments come through `ExpenseRepository` |

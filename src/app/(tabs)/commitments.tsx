@@ -1,34 +1,22 @@
 /**
- * Due tab (Wave 2C — Due Screen & Bill Pay Flow)
+ * Due tab (Phase 5 — Commitments & Credit Bills Redesign)
  *
- * Implements the approved UI design from newUIDesign:
- * 1. ScreenTitleBlock: largeTitle "Due", right IconButton plus -> navigates to commitments/new.
- * 2. SummaryStrip (variant="due"): "Due by [last day of month]" in emphasis | "[Next month] so far".
- * 3. Section "Pay later" (and "Credit cards"): CreditAccountCard for each credit/paylater account.
- *    - Displays cycle ("Cycle 21st–20th · due end of month").
- *    - Bill rows: closed-unpaid bill -> white 'Pay' pill; paid bill -> 'Paid' pill; open bill -> 'Open · closes [date]'.
- *    - Tapping 'Pay' pill opens PaySheet for that bill.
- * 4. Section "Commitments": DueRows ordered by next due date;
- *    - instalments show progress bar and 'Instalment X of Y · RMz left'.
- *    - Tapping row navigates to commitment detail.
- *
- * Strictly adheres to:
- * - React Native StyleSheet + useTheme().
- * - NO NativeWind className.
- * - NO hardcoded hex or rgba() literals in components (use theme colors tokens only).
- * - Single-line text with numberOfLines={1}. Amounts never wrap.
+ * 1. ScreenTitleBlock: largeTitle "Due", right IconButton plus -> navigates to /commitments/new.
+ * 2. Summary bento (MetricBentoCard x2): "Due by [last day of month]" (amber when > 0) | "[Next month] so far".
+ * 3. Section "Credit & PayLater bills": CommitmentPassCard (account) digital passes with Pay Button -> PaySheet.
+ * 4. Section "Active commitments": CommitmentPassCard (commitment) cards ordered by next due date, with
+ *    category icon badge, countdown Badge (Overdue / Due in 4d / Paid), tabular Money, amortization bar
+ *    for fixed loans, and an inline Pay (-> PaymentFlowSheet) on subscriptions.
+ * 5. Collapsible Archived section with Restore action.
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthProvider';
@@ -53,19 +41,28 @@ import {
 } from '@/utils/dates';
 import { formatSen } from '@/utils/money';
 import { accountShades, geistWeights, useTheme } from '@/theme';
+import { cn } from '@/lib/utils';
 
+import { COMMITMENT_TYPE_ICONS, COMMITMENT_TYPE_LABELS } from '@/components/commitmentMeta';
+import type { BadgeVariant } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { ScreenTitleBlock } from '@/components/ui/ScreenTitleBlock';
 import { IconButton } from '@/components/ui/IconButton';
-import { SummaryStrip } from '@/components/ui/SummaryStrip';
+import { InlineError } from '@/components/ui/InlineError';
+import { SkeletonCard, SkeletonRow } from '@/components/ui/Skeleton';
+import { MetricBentoCard } from '@/components/ui/MetricBentoCard';
 import {
-  CreditAccountCard,
+  CommitmentPassCard,
   type CreditBillItem,
-} from '@/components/ui/CreditAccountCard';
+} from '@/components/ui/CommitmentPassCard';
 import type { AccountCardType } from '@/components/ui/AccountSwatch';
-import { DueRow } from '@/components/ui/DueRow';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Text } from '@/components/ui/text';
 import { PaySheet, type PaySheetBill } from '@/components/PaySheet';
+import { PaymentFlowSheet } from '@/components/PaymentFlowSheet';
 import { useToast } from '@/components/ToastProvider';
+import { useUiStore } from '@/store/uiStore';
 
 const MONTH_SHORT = [
   'JAN',
@@ -122,6 +119,38 @@ function formatDayMonth(dateStr: string): string {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ][mIndex] ?? '';
   return `${day} ${mName}`;
+}
+
+function dayNumber(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return Math.floor(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / 86_400_000);
+}
+
+function commitmentCountdownBadge(
+  dueDate: string | null,
+  todayStr: string,
+): { label: string; variant: BadgeVariant } {
+  if (!dueDate) return { label: 'Paid', variant: 'success' };
+  const diff = dayNumber(dueDate) - dayNumber(todayStr);
+  if (diff < 0) return { label: 'Overdue', variant: 'destructive' };
+  if (diff === 0) return { label: 'Due today', variant: 'warning' };
+  if (diff <= 5) return { label: `Due in ${diff}d`, variant: 'warning' };
+  return { label: `Due in ${diff}d`, variant: 'secondary' };
+}
+
+function billCountdownBadge(
+  bill: CreditBill,
+  todayStr: string,
+): { label: string; variant: BadgeVariant } | undefined {
+  if (bill.status === 'paid') return undefined;
+  if (bill.status === 'open') {
+    return { label: 'Open', variant: 'outline' };
+  }
+  const diff = dayNumber(bill.dueDate) - dayNumber(todayStr);
+  if (diff < 0) return { label: 'Overdue', variant: 'destructive' };
+  if (diff === 0) return { label: 'Due today', variant: 'warning' };
+  if (diff <= 5) return { label: `Due in ${diff}d`, variant: 'warning' };
+  return { label: `Due in ${diff}d`, variant: 'secondary' };
 }
 
 function errMsg(error: unknown): string {
@@ -198,6 +227,13 @@ export default function CommitmentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Inline subscription pay (PaymentFlowSheet)
+  const [payingCommitment, setPayingCommitment] = useState<{
+    commitment: Commitment;
+    slot: ScheduledPayment;
+  } | null>(null);
+  const lastUsedAccountId = useUiStore((st) => st.lastUsedAccountId);
 
   // Active PaySheet state
   const [activePaySheet, setActivePaySheet] = useState<{
@@ -308,6 +344,34 @@ export default function CommitmentsScreen() {
       .finally(() => setBusy(false));
   };
 
+  const handleOpenCommitmentPay = (commitment: Commitment) => {
+    const paidKeys = new Set(
+      payments.filter((p) => p.commitmentId === commitment.id).map((p) => p.dueDate),
+    );
+    const slot = scheduleFor(commitment).find((sl) => !paidKeys.has(sl.dueDate));
+    if (slot) setPayingCommitment({ commitment, slot });
+  };
+
+  const handleConfirmCommitmentPay = async (accountId: number | null) => {
+    if (!payingCommitment) return;
+    setBusy(true);
+    try {
+      await commitmentService.markPaid(
+        payingCommitment.commitment.id,
+        payingCommitment.slot.dueDate,
+        accountId,
+      );
+      if (accountId !== null) useUiStore.getState().setLastUsedAccount(accountId);
+      setPayingCommitment(null);
+      toast.show('Payment marked paid');
+      await load();
+    } catch (payError: unknown) {
+      toast.show(`Could not mark payment paid: ${errMsg(payError)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleOpenPay = (account: Account, billId: string) => {
     const accData = creditAccountsData.find((d) => d.account.id === account.id);
     if (!accData) return;
@@ -342,17 +406,15 @@ export default function CommitmentsScreen() {
 
   return (
     <View
-      style={[styles.screen, { backgroundColor: colors.bg }]}
+      className="flex-1 bg-background"
+      style={{ backgroundColor: colors.bg }}
       testID="commitments-screen"
     >
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingTop: insets.top + 4,
-            paddingBottom: insets.bottom + 80,
-          },
-        ]}
+        className="flex-1"
+        contentContainerStyle={{
+          paddingBottom: Math.max(insets.bottom, 16) + 80,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -375,219 +437,252 @@ export default function CommitmentsScreen() {
           }
         />
 
-        {/* Summary Strip (variant: due) */}
-        <SummaryStrip
-          variant="due"
-          dueLabel={`Due by ${lastDayOfMonth} ${currentMonthShort}`}
-          dueAmount={formatSen(upcomingSen)}
-          nextLabel={`${nextMonthName} so far`}
-          nextAmount={formatSen(nextMonthSen)}
-          testID="due-summary-strip"
-        />
-
-        {loading ? (
-          <View style={styles.loadingContainer} testID="commitments-loading">
-            <ActivityIndicator color={colors.accent} />
+        <View className="px-4 gap-5 mt-3">
+          {/* Summary bento */}
+          <View className="flex-row gap-3" testID="due-summary-strip">
+            <MetricBentoCard
+              className="flex-[1.1]"
+              icon="calendar-outline"
+              label={`Due by ${lastDayOfMonth} ${currentMonthShort}`}
+              amountSen={upcomingSen}
+              tone={upcomingSen > 0 ? 'warning' : 'default'}
+            />
+            <MetricBentoCard
+              className="flex-[0.9]"
+              icon="arrow-forward-circle-outline"
+              label={`${nextMonthName} so far`}
+              amountSen={nextMonthSen}
+            />
           </View>
-        ) : error ? (
-          <View style={styles.errorContainer} testID="commitments-error">
-            <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
-          </View>
-        ) : (
-          <>
-            {/* Pay Later Section */}
-            {paylaterAccounts.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                  Pay later
-                </Text>
-                <View style={styles.cardsList}>
-                  {paylaterAccounts.map(({ account, bills }) => {
-                    const cardBills = buildCreditBillItems(bills, accounts);
-                    return (
-                      <CreditAccountCard
-                        key={account.id}
-                        account={{
-                          name: account.name,
-                          type: account.type as AccountCardType,
-                          shade: shades.get(account.id),
-                          cycleText: formatCycleText(account.statementDay, account.dueDay),
-                          owedText: formatSen(account.balanceSen),
-                        }}
-                        bills={cardBills}
-                        onPay={(billId) => handleOpenPay(account, billId)}
-                        testID={`credit-card-${account.id}`}
-                      />
-                    );
-                  })}
-                </View>
-              </View>
-            ) : null}
 
-            {/* Credit Cards Section */}
-            {creditCardAccounts.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                  Credit cards
-                </Text>
-                <View style={styles.cardsList}>
-                  {creditCardAccounts.map(({ account, bills }) => {
-                    const cardBills = buildCreditBillItems(bills, accounts);
-                    return (
-                      <CreditAccountCard
-                        key={account.id}
-                        account={{
-                          name: account.name,
-                          type: account.type as AccountCardType,
-                          shade: shades.get(account.id),
-                          cycleText: formatCycleText(account.statementDay, account.dueDay),
-                          owedText: formatSen(account.balanceSen),
-                        }}
-                        bills={cardBills}
-                        onPay={(billId) => handleOpenPay(account, billId)}
-                        testID={`credit-card-${account.id}`}
-                      />
-                    );
-                  })}
-                </View>
-              </View>
-            ) : null}
-
-            {/* Commitments Section */}
-            <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                Commitments
-              </Text>
-
-              {orderedCommitments.length === 0 ? (
-                <EmptyState
-                  headline="No commitments"
-                  caption="Add loans, subscriptions, and regular bills to track when they're due."
-                  testID="commitments-empty"
-                />
-              ) : (
-                <View style={styles.commitmentsList}>
-                  {orderedCommitments.map((commitment, index) => {
-                    const kind = getObligationKind(commitment);
-                    const due = nextDue(commitment);
-                    const dueDateStr = due ?? commitment.dueDate;
-                    const dateParts = dueDateStr.split('-');
-                    const day = dateParts[2] ? parseInt(dateParts[2], 10) : '';
-                    const mNum = dateParts[1] ? parseInt(dateParts[1], 10) : 1;
-                    const month = MONTH_SHORT[mNum - 1] ?? 'DUE';
-
-                    let meta = '';
-                    let progress: number | undefined;
-
-                    if (kind === 'loan') {
-                      const totalSen = commitment.totalSen ?? 0;
-                      const remainingSen = commitment.remainingSen;
-                      const totalSlots = scheduleFor(commitment).length;
-                      const paidSlotsCount = payments.filter((p) => p.commitmentId === commitment.id).length;
-                      const currentSlot = Math.min(totalSlots, paidSlotsCount + 1);
-
-                      if (remainingSen > 0) {
-                        meta = `Instalment ${currentSlot} of ${totalSlots} · ${formatSen(remainingSen)} left`;
-                      } else {
-                        meta = `Instalment ${totalSlots} of ${totalSlots} · Paid`;
-                      }
-
-                      progress = totalSen > 0 ? ((totalSen - remainingSen) / totalSen) * 100 : 0;
-                    } else if (kind === 'subscription') {
-                      meta = 'Monthly · ongoing';
-                    } else {
-                      meta = 'One-time';
-                    }
-
-                    const isLast = index === orderedCommitments.length - 1;
-
-                    return (
-                      <View
-                        key={commitment.id}
-                        testID={`commitment-row-${commitment.id}`}
-                        accessibilityElementsHidden={false}
-                      >
-                        <View testID={`${kind}-card-${commitment.id}`}>
-                          {/* Hidden text nodes to satisfy test assertions on name and next-due */}
-                          <Text
-                            testID={`commitment-name-${commitment.id}`}
-                            style={styles.srOnly}
-                            accessibilityElementsHidden
-                          >
-                            {commitment.name}
-                          </Text>
-                          <Text
-                            testID={`commitment-next-due-${commitment.id}`}
-                            style={styles.srOnly}
-                            accessibilityElementsHidden
-                          >
-                            {due ?? ''}
-                          </Text>
-
-                          <DueRow
-                            day={day}
-                            month={month}
-                            name={commitment.name}
-                            meta={meta}
-                            amount={formatSen(commitment.paymentSen)}
-                            progress={progress}
-                            isLast={isLast}
-                            onPress={() => router.push(`/commitments/${commitment.id}` as never)}
-                          />
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
+          {loading ? (
+            <View className="gap-3" testID="commitments-loading">
+              <SkeletonCard />
+              <SkeletonRow />
+              <SkeletonRow />
+              <SkeletonRow />
             </View>
-
-            {/* Archived Commitments Section */}
-            {orderedArchived.length > 0 ? (
-              <View style={styles.archivedSection}>
-                <Pressable
-                  onPress={() => setArchivedOpen(!archivedOpen)}
-                  style={styles.archivedToggle}
-                  accessibilityRole="button"
-                  testID="commitments-archived-toggle"
-                >
-                  <Text style={[styles.archivedToggleText, { color: colors.textSecondary }]}>
-                    Archived commitments ({orderedArchived.length})
+          ) : error ? (
+            <InlineError message={error} className="mx-0 mb-0" testID="commitments-error" />
+          ) : (
+            <>
+              {/* Credit & PayLater bills */}
+              {creditAccountsData.length > 0 ? (
+                <View className="gap-2.5">
+                  <Text
+                    className="text-[15px] leading-5 font-sans-semibold text-foreground"
+                    style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+                  >
+                    Credit & PayLater bills
                   </Text>
-                </Pressable>
-
-                {archivedOpen ? (
-                  <View style={styles.archivedList}>
-                    {orderedArchived.map((c) => (
-                      <View key={c.id} style={styles.archivedRow}>
-                        <View style={styles.archivedInfo}>
-                          <Text style={[styles.archivedName, { color: colors.text }]}>{c.name}</Text>
-                          <Text style={[styles.archivedMeta, { color: colors.textTertiary }]}>
-                            {formatSen(c.paymentSen)}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          onPress={() => handleRestore(c)}
-                          disabled={busy}
-                          activeOpacity={0.75}
-                          style={[
-                            styles.restoreBtn,
-                            { backgroundColor: colors.fillStrong },
-                          ]}
-                          accessibilityRole="button"
-                          testID={`commitment-restore-${c.id}`}
-                        >
-                          <Text style={[styles.restoreBtnText, { color: colors.link }]}>Restore</Text>
-                        </TouchableOpacity>
-                      </View>
+                  <View className="gap-3">
+                    {[...paylaterAccounts, ...creditCardAccounts].map(({ account, bills }) => (
+                      <CommitmentPassCard
+                        key={account.id}
+                        account={{
+                          name: account.name,
+                          type: account.type as AccountCardType,
+                          shade: shades.get(account.id),
+                          cycleText: formatCycleText(account.statementDay, account.dueDay),
+                          owedText: formatSen(account.balanceSen),
+                        }}
+                        bills={buildCreditBillItems(bills, today)}
+                        onPay={(billId) => handleOpenPay(account, billId)}
+                        testID={`credit-card-${account.id}`}
+                      />
                     ))}
                   </View>
-                ) : null}
+                </View>
+              ) : null}
+
+              {/* Commitments Section */}
+              <View className="gap-2.5">
+                <Text
+                  className="text-[15px] leading-5 font-sans-semibold text-foreground"
+                  style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+                >
+                  Active commitments
+                </Text>
+
+                {orderedCommitments.length === 0 ? (
+                  <EmptyState
+                    headline="No commitments"
+                    caption="Add loans, subscriptions, and regular bills to track when they're due."
+                    testID="commitments-empty"
+                  />
+                ) : (
+                  <View className="gap-3">
+                    {orderedCommitments.map((commitment) => {
+                      const kind = getObligationKind(commitment);
+                      const due = nextDue(commitment);
+                      const countdown = commitmentCountdownBadge(due, today);
+                      const isOverdue = due !== null && due < today;
+                      const isSettled = due === null;
+
+                      const typeIcon =
+                        (COMMITMENT_TYPE_ICONS[
+                          commitment.type as keyof typeof COMMITMENT_TYPE_ICONS
+                        ] as keyof typeof Ionicons.glyphMap | undefined) ??
+                        'calendar-outline';
+                      const typeLabel =
+                        COMMITMENT_TYPE_LABELS[
+                          commitment.type as keyof typeof COMMITMENT_TYPE_LABELS
+                        ] ?? 'Other';
+
+                      let loanProgress = 0;
+                      let loanPaidCount = 0;
+                      let loanTotalSlots = 0;
+                      let loanRemainingSen = commitment.remainingSen;
+
+                      if (kind === 'loan') {
+                        const totalSen = commitment.totalSen ?? 0;
+                        loanRemainingSen = commitment.remainingSen;
+                        loanTotalSlots = scheduleFor(commitment).length;
+                        loanPaidCount = payments.filter(
+                          (p) => p.commitmentId === commitment.id,
+                        ).length;
+                        loanProgress =
+                          totalSen > 0
+                            ? Math.max(0, Math.min(100, ((totalSen - loanRemainingSen) / totalSen) * 100))
+                            : 0;
+                      }
+
+                      const loanLeftSlots = Math.max(0, loanTotalSlots - loanPaidCount);
+                      const nextDueLabel = due
+                        ? `${isOverdue ? 'Overdue' : 'Due'} ${formatDayMonth(due)}`
+                        : 'All paid';
+
+                      return (
+                        <CommitmentPassCard
+                          key={commitment.id}
+                          variant="commitment"
+                          title={commitment.name}
+                          icon={typeIcon}
+                          dueText={nextDueLabel}
+                          typeLabel={typeLabel}
+                          amountSen={commitment.paymentSen}
+                          badge={countdown}
+                          state={isOverdue ? 'overdue' : isSettled ? 'settled' : 'normal'}
+                          progress={
+                            kind === 'loan'
+                              ? {
+                                  percent: loanProgress,
+                                  caption: `${loanPaidCount} of ${loanTotalSlots} months`,
+                                  trailing:
+                                    loanRemainingSen > 0
+                                      ? `${loanLeftSlots} left · ${formatSen(loanRemainingSen)}`
+                                      : 'Paid off',
+                                }
+                              : undefined
+                          }
+                          onPay={
+                            kind === 'subscription'
+                              ? () => handleOpenCommitmentPay(commitment)
+                              : undefined
+                          }
+                          onPress={() => router.push(`/commitments/${commitment.id}` as never)}
+                          accessibilityLabel={`${commitment.name}, ${formatSen(commitment.paymentSen)}, ${nextDueLabel}`}
+                          testID={`commitment-row-${commitment.id}`}
+                          cardTestID={`${kind}-card-${commitment.id}`}
+                          nameTestID={`commitment-name-${commitment.id}`}
+                          dueTestID={`commitment-next-due-${commitment.id}`}
+                        />
+                      );
+                    })}
+                  </View>
+                )}
               </View>
-            ) : null}
-          </>
-        )}
+
+              {/* Archived Commitments Section */}
+              {orderedArchived.length > 0 ? (
+                <View className="mt-2 gap-2">
+                  <Pressable
+                    onPress={() => setArchivedOpen(!archivedOpen)}
+                    className="min-h-[44px] flex-row items-center justify-between py-2"
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: archivedOpen }}
+                    testID="commitments-archived-toggle"
+                  >
+                    <Text
+                      className="text-[13px] leading-4 font-sans-medium text-muted-foreground"
+                      style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+                    >
+                      Archived commitments ({orderedArchived.length})
+                    </Text>
+                    <Ionicons
+                      name={archivedOpen ? 'chevron-up' : 'chevron-down'}
+                      size={16}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+
+                  {archivedOpen ? (
+                    <Card
+                      className="p-0 overflow-hidden"
+                      style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
+                    >
+                      {orderedArchived.map((c, idx) => (
+                        <View
+                          key={c.id}
+                          className={cn(
+                            'px-4 py-3 flex-row items-center justify-between gap-3',
+                            idx < orderedArchived.length - 1 && 'border-b border-border',
+                          )}
+                          style={
+                            idx < orderedArchived.length - 1
+                              ? { borderBottomColor: colors.separator, borderBottomWidth: 1 }
+                              : undefined
+                          }
+                        >
+                          <View className="flex-1 min-w-0 gap-0.5">
+                            <Text
+                              numberOfLines={1}
+                              className="text-sm leading-[18px] font-sans-medium text-foreground"
+                              style={{ color: colors.text, fontFamily: geistWeights.medium }}
+                            >
+                              {c.name}
+                            </Text>
+                            <Text
+                              numberOfLines={1}
+                              className="text-xs leading-4 text-muted-foreground"
+                              style={{ color: colors.textTertiary }}
+                            >
+                              {formatSen(c.paymentSen)}
+                            </Text>
+                          </View>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            label="Restore"
+                            onPress={() => handleRestore(c)}
+                            disabled={busy}
+                            className="min-h-[44px] px-3.5 rounded-xl"
+                            testID={`commitment-restore-${c.id}`}
+                          />
+                        </View>
+                      ))}
+                    </Card>
+                  ) : null}
+                </View>
+              ) : null}
+            </>
+          )}
+        </View>
       </ScrollView>
+
+      <PaymentFlowSheet
+        visible={payingCommitment !== null}
+        slot={payingCommitment?.slot ?? { dueDate: '', amountSen: 0, index: 0 }}
+        accounts={accounts}
+        initialAccountId={
+          lastUsedAccountId !== null && accounts.some((a) => a.id === lastUsedAccountId)
+            ? lastUsedAccountId
+            : accounts[0]?.id ?? null
+        }
+        busy={busy}
+        onConfirm={(accountId) => void handleConfirmCommitmentPay(accountId)}
+        onCancel={() => setPayingCommitment(null)}
+      />
 
       {/* Bill Pay Bottom Sheet */}
       <PaySheet
@@ -603,7 +698,7 @@ export default function CommitmentsScreen() {
   );
 }
 
-function buildCreditBillItems(bills: CreditBill[], allAccounts: Account[]): CreditBillItem[] {
+function buildCreditBillItems(bills: CreditBill[], todayStr: string): CreditBillItem[] {
   const unpaidBills = bills.filter((b) => b.status === 'unpaid');
   const openBill = bills.find((b) => b.status === 'open');
   const recentPaidBill = bills.slice().reverse().find((b) => b.status === 'paid');
@@ -634,103 +729,7 @@ function buildCreditBillItems(bills: CreditBill[], allAccounts: Account[]): Cred
       meta,
       amountText: formatSen(b.status === 'unpaid' ? b.outstandingSen : b.amountSen),
       status: b.status,
+      badge: billCountdownBadge(b, todayStr),
     };
   });
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 16,
-    gap: 20,
-  },
-  loadingContainer: {
-    paddingVertical: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  errorContainer: {
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  errorText: {
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  section: {
-    gap: 10,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  cardsList: {
-    gap: 12,
-  },
-  commitmentsList: {
-    flexDirection: 'column',
-  },
-  archivedSection: {
-    marginTop: 12,
-    gap: 8,
-  },
-  archivedToggle: {
-    paddingVertical: 8,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  archivedToggleText: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  archivedList: {
-    gap: 8,
-  },
-  archivedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-  },
-  archivedInfo: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  archivedName: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  archivedMeta: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  restoreBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  restoreBtnText: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  srOnly: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    opacity: 0,
-  },
-});

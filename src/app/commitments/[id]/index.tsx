@@ -8,14 +8,13 @@
  * ONLY way to remove a linked expense). Overdue upcoming rows are highlighted
  * in danger and never hidden.
  *
- * Status controls: Cancel (terminal — re-create instead of re-activate),
- * Delete per C1 (zero payments → hard delete; otherwise Archive with a clear
- * message that history is kept), and Restore for archived commitments.
- * Every value re-reads SQLite on focus (A4); mark-paid/un-pay/cancel/delete
+ * Status controls: Delete per C1 (zero payments → hard delete; otherwise Archive
+ * with a clear message that history is kept), and Restore for archived commitments.
+ * Every value re-reads SQLite on focus (A4); mark-paid/un-pay/delete
  * all reload here. No SQL, no money math — services + engine only.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -28,12 +27,21 @@ import type { ScheduledPayment } from '@/engine/commitments';
 import { useUiStore } from '@/store/uiStore';
 import { formatDayLabel, todayLocal } from '@/utils/dates';
 import { formatSen, spokenMoneyLabel } from '@/utils/money';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
+import { cn } from '@/lib/utils';
 import { COMMITMENT_TYPE_ICONS, COMMITMENT_TYPE_LABELS } from '@/components/commitmentMeta';
 import { ScheduleRow } from '@/components/ScheduleRow';
 import { PaymentFlowSheet } from '@/components/PaymentFlowSheet';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useToast } from '@/components/ToastProvider';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { IconButton } from '@/components/ui/IconButton';
+import { Money } from '@/components/ui/Money';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Text } from '@/components/ui/text';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -204,23 +212,26 @@ export default function CommitmentDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View
+        className="flex-1 bg-background pt-4"
+      >
+        <SkeletonCard />
+        <SkeletonCard />
       </View>
     );
   }
 
   if (loadError || !commitment) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{loadError ?? 'Commitment not found'}</Text>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backLink}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.backLinkLabel, { color: colors.link }]}>Back</Text>
-        </Pressable>
+      <View
+        className="flex-1 bg-background justify-center"
+      >
+        <EmptyState
+          icon="alert-circle-outline"
+          headline={loadError ?? 'Commitment not found'}
+          buttonLabel="Back"
+          onButtonPress={() => router.back()}
+        />
       </View>
     );
   }
@@ -230,199 +241,150 @@ export default function CommitmentDetailScreen() {
       ? Math.max(0, Math.min(100, ((commitment.totalSen - commitment.remainingSen) / commitment.totalSen) * 100))
       : 0;
 
+  const isOverdueActive = overdueNext && commitment.status === 'active';
+  const statusBadge =
+    commitment.status === 'completed'
+      ? { variant: 'success' as const, label: 'Completed' }
+      : commitment.status === 'cancelled'
+        ? { variant: 'secondary' as const, label: 'Cancelled' }
+        : isOverdueActive
+          ? { variant: 'destructive' as const, label: 'Overdue' }
+          : { variant: 'default' as const, label: 'Active' };
+
   return (
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.bg }]}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
+      className="flex-1 bg-background"
+      contentContainerClassName="p-4"
+      contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
       testID="commitment-detail-screen"
     >
-      {/* Header card / Hero */}
-      <View
-        style={[
-          styles.heroCard,
-          {
-            backgroundColor: colors.surface,
-            borderColor: overdueNext && commitment.status === 'active' ? colors.danger : colors.separator,
-          },
-        ]}
+      {/* Hero Summary Card */}
+      <Card
+        tone={isOverdueActive ? 'danger' : 'plain'}
+        className="p-4 gap-3 mb-5"
         testID="commitment-hero"
       >
-        <View style={styles.titleRow}>
+        <View className="flex-row items-center gap-2.5">
           <View
-            style={[
-              styles.iconWrap,
-              {
-                backgroundColor: overdueNext && commitment.status === 'active' ? colors.fillStrong : colors.fill,
-              },
-            ]}
+            className={cn(
+              'w-10 h-10 rounded-xl items-center justify-center border',
+              isOverdueActive ? 'bg-destructive/15 border-destructive/30' : 'bg-secondary border-border',
+            )}
           >
             <Ionicons
               name={(COMMITMENT_TYPE_ICONS[commitment.type as keyof typeof COMMITMENT_TYPE_ICONS] ?? 'calendar-outline') as never}
               size={20}
-              color={overdueNext && commitment.status === 'active' ? colors.danger : colors.accent}
+              color={isOverdueActive ? colors.danger : colors.accent}
             />
           </View>
+
           <Text
             numberOfLines={1}
-            style={[styles.name, { color: colors.text }]}
+            className="flex-1 text-base leading-[22px] font-sans-bold text-foreground"
           >
             {commitment.name}
           </Text>
+
           {commitment.status !== 'cancelled' && !archived ? (
-            <TouchableOpacity
+            <Button
+              variant="secondary"
+              size="sm"
+              label="Edit"
               onPress={() => router.push(`/commitments/${commitmentId}/edit` as never)}
-              activeOpacity={0.7}
-              style={[
-                styles.editPill,
-                { backgroundColor: colors.fillStrong },
-              ]}
-              accessibilityRole="button"
               accessibilityLabel="Edit commitment"
               testID="commitment-edit"
-            >
-              <Text style={[styles.editPillText, { color: colors.text }]}>Edit</Text>
-            </TouchableOpacity>
+              className="min-h-[44px] px-3.5 rounded-xl"
+            />
           ) : null}
+
           {!archived ? (
-            <TouchableOpacity
+            <IconButton
+              icon="trash-outline"
+              tone="danger"
               onPress={handleDelete}
               disabled={busy}
-              activeOpacity={0.7}
-              style={[
-                styles.deleteBtn,
-                { backgroundColor: colors.fillStrong },
-              ]}
-              accessibilityRole="button"
               accessibilityLabel="Delete commitment"
               testID="commitment-delete"
-            >
-              <Ionicons name="trash-outline" size={18} color={colors.danger} />
-            </TouchableOpacity>
+            />
           ) : null}
         </View>
 
-        <View style={styles.badgeRow}>
-          <View
-            style={[
-              styles.statusPill,
-              {
-                backgroundColor:
-                  commitment.status === 'completed'
-                    ? colors.fillStrong
-                    : overdueNext && commitment.status === 'active'
-                      ? colors.fillStrong
-                      : colors.fillStrong,
-              },
-            ]}
+        <View className="flex-row items-center flex-wrap gap-2">
+          <Badge variant={statusBadge.variant} label={statusBadge.label} />
+          {archived ? <Badge variant="outline" label="Archived" /> : null}
+          <Text
+            className="text-xs leading-4 font-sans-medium text-muted-foreground"
           >
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor:
-                    commitment.status === 'completed'
-                      ? colors.accent
-                      : commitment.status === 'cancelled'
-                        ? colors.textTertiary
-                        : overdueNext && commitment.status === 'active'
-                          ? colors.danger
-                          : colors.accent,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                {
-                  color:
-                    overdueNext && commitment.status === 'active'
-                      ? colors.danger
-                      : colors.text,
-                },
-              ]}
-            >
-              {commitment.status === 'completed'
-                ? 'Completed'
-                : commitment.status === 'cancelled'
-                  ? 'Cancelled'
-                  : overdueNext && commitment.status === 'active'
-                    ? 'Overdue'
-                    : 'Active'}
-            </Text>
-          </View>
-
-          {archived ? (
-            <View style={[styles.statusPill, { backgroundColor: colors.fillStrong }]}>
-              <Text style={[styles.statusText, { color: colors.textSecondary }]}>Archived</Text>
-            </View>
-          ) : null}
-
-          <Text style={[styles.typeLabel, { color: colors.textSecondary }]}>
             {COMMITMENT_TYPE_LABELS[commitment.type as keyof typeof COMMITMENT_TYPE_LABELS] ?? 'Other'}
             {commitment.frequency === 'one_time' ? ' · one-time' : ' · monthly'}
           </Text>
         </View>
 
-        <View style={[styles.divider, { backgroundColor: colors.separator }]} />
+        <View className="h-[1px] bg-border" />
 
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-          style={[styles.amountHero, { color: colors.text }]}
+        <Money
+          amountInSen={commitment.paymentSen}
+          size="L"
           accessibilityLabel={`Payment amount, ${spokenMoneyLabel(commitment.paymentSen)}`}
-        >
-          {formatSen(commitment.paymentSen)}
-        </Text>
+        />
 
         {commitment.totalSen !== null ? (
-          <>
-            <View style={[styles.progressTrack, { backgroundColor: colors.track }]}>
+          <View className="gap-1.5">
+            <View className="h-1.5 rounded-full overflow-hidden bg-muted">
               <View
-                style={[
-                  styles.progressFill,
-                  {
-                    backgroundColor: colors.accent,
-                    width: `${payoffPercent}%`,
-                  },
-                ]}
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${payoffPercent}%` }}
               />
             </View>
-            <Text style={[styles.remaining, { color: colors.textSecondary }]}>
-              {formatSen(commitment.remainingSen)} of {formatSen(commitment.totalSen)} remaining
-            </Text>
-          </>
+            <View className="flex-row items-center justify-between gap-2">
+              <Text
+                className="text-[13px] leading-[18px] text-muted-foreground"
+              >
+                {formatSen(commitment.remainingSen)} of {formatSen(commitment.totalSen)} remaining
+              </Text>
+              <Text
+                className="text-xs leading-4 font-sans-semibold text-primary"
+              >
+                {Math.round(payoffPercent)}% paid
+              </Text>
+            </View>
+          </View>
         ) : commitment.frequency === 'monthly' ? (
-          <Text style={[styles.remaining, { color: colors.textSecondary }]}>
+          <Text
+            className="text-[13px] leading-[18px] text-muted-foreground"
+          >
             Recurring monthly · {nextDue !== null ? `${overdueNext ? 'Overdue' : 'Next due'} ${formatDayLabel(nextDue)}` : 'All paid'}
           </Text>
         ) : (
-          <Text style={[styles.remaining, { color: colors.textSecondary }]}>
+          <Text
+            className="text-[13px] leading-[18px] text-muted-foreground"
+          >
             {nextDue !== null ? `${overdueNext ? 'Overdue' : 'Maturity date'} ${formatDayLabel(nextDue)}` : 'Settled'}
           </Text>
         )}
-      </View>
+      </Card>
 
       {/* Schedule Section */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Schedule</Text>
+      <Text
+        className="text-[15px] leading-5 font-sans-semibold text-foreground mb-2.5"
+      >
+        Schedule
+      </Text>
+
       {schedule.length === 0 ? (
-        <Text style={[styles.sectionNote, { color: colors.textTertiary }]}>
+        <Text
+          className="text-xs leading-4 text-muted-foreground mb-3"
+        >
           No payments in this window.
         </Text>
       ) : (
         <>
           {/* Summary Plan Card */}
-          <View
-            style={[
-              styles.planCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.separator,
-              },
-            ]}
+          <Card
+            className="p-3.5 gap-1 mb-3"
             testID="commitment-plan-summary"
           >
-            <View style={styles.planLine}>
+            <View className="flex-row items-center gap-2">
               <Ionicons
                 name={commitment.frequency === 'one_time' ? 'calendar-outline' : 'repeat-outline'}
                 size={16}
@@ -430,7 +392,7 @@ export default function CommitmentDetailScreen() {
               />
               <Text
                 numberOfLines={1}
-                style={[styles.planCadence, { color: colors.text }]}
+                className="flex-1 text-sm leading-[18px] font-sans-semibold text-foreground"
               >
                 {commitment.frequency === 'one_time'
                   ? 'One-time payment'
@@ -438,16 +400,11 @@ export default function CommitmentDetailScreen() {
                     ? 'Monthly payment'
                     : 'Recurring monthly'}
               </Text>
-              <Text
-                numberOfLines={1}
-                style={[styles.planAmount, { color: colors.text }]}
-              >
-                {formatSen(commitment.paymentSen)}
-              </Text>
+              <Money amountInSen={commitment.paymentSen} size="S" />
             </View>
             <Text
               numberOfLines={1}
-              style={[styles.planNote, { color: colors.textSecondary }]}
+              className="text-xs leading-4 text-muted-foreground"
             >
               {nextDue !== null
                 ? `Next payment ${formatDayLabel(nextDue)} · ${unpaid.length} payment${unpaid.length === 1 ? '' : 's'} left`
@@ -456,15 +413,23 @@ export default function CommitmentDetailScreen() {
                 ? ` · ${formatSen(commitment.remainingSen)} remaining`
                 : ''}
             </Text>
-          </View>
+          </Card>
 
           {visibleUnpaid.length > 0 ? (
             <>
-              <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
+              <Text
+                className="text-xs leading-4 font-sans-semibold uppercase tracking-wider text-muted-foreground mt-3 mb-2"
+              >
                 Upcoming{hiddenUnpaid > 0 ? ` · next ${UPCOMING_PREVIEW_COUNT} of ${unpaid.length}` : ''}
               </Text>
-              {visibleUnpaid.map((slot) => (
+              <Card
+                className="p-0 overflow-hidden"
+                testID="commitment-upcoming-group"
+              >
+              {visibleUnpaid.map((slot, idx) => (
                 <ScheduleRow
+                  grouped
+                  isLast={idx === visibleUnpaid.length - 1}
                   key={slot.dueDate}
                   slot={slot}
                   payment={paidByDate.get(slot.dueDate)}
@@ -476,30 +441,47 @@ export default function CommitmentDetailScreen() {
                   onUnPay={handleUnPay}
                 />
               ))}
+              </Card>
               {hiddenUnpaid > 0 ? (
-                <TouchableOpacity
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onPress={() => setShowAllSchedule((v) => !v)}
-                  activeOpacity={0.7}
-                  style={[styles.showAllButton]}
-                  accessibilityRole="button"
+                  className="mt-1"
                   testID="commitment-schedule-expand"
                 >
-                  <Ionicons name={showAllSchedule ? 'chevron-up' : 'chevron-down'} size={16} color={colors.link} />
-                  <Text style={[styles.showAllLabel, { color: colors.link }]}>
-                    {showAllSchedule ? 'Show fewer' : `Show all ${unpaid.length} payments`}
-                  </Text>
-                </TouchableOpacity>
+                  <View className="flex-row items-center gap-1.5">
+                    <Ionicons
+                      name={showAllSchedule ? 'chevron-up' : 'chevron-down'}
+                      size={16}
+                      color={colors.link}
+                    />
+                    <Text
+                      className="text-sm leading-[18px] font-sans-semibold text-primary"
+                    >
+                      {showAllSchedule ? 'Show fewer' : `Show all ${unpaid.length} payments`}
+                    </Text>
+                  </View>
+                </Button>
               ) : null}
             </>
           ) : null}
 
           {paidSlots.length > 0 ? (
             <>
-              <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
+              <Text
+                className="text-xs leading-4 font-sans-semibold uppercase tracking-wider text-muted-foreground mt-3.5 mb-2"
+              >
                 Paid history
               </Text>
-              {paidSlots.map((slot) => (
+              <Card
+                className="p-0 overflow-hidden"
+                testID="commitment-paid-group"
+              >
+              {paidSlots.map((slot, idx) => (
                 <ScheduleRow
+                  grouped
+                  isLast={idx === paidSlots.length - 1}
                   key={slot.dueDate}
                   slot={slot}
                   payment={paidByDate.get(slot.dueDate)}
@@ -511,35 +493,32 @@ export default function CommitmentDetailScreen() {
                   onUnPay={handleUnPay}
                 />
               ))}
+              </Card>
             </>
           ) : null}
         </>
       )}
 
       {payments.length > 0 && schedule.length === 0 ? (
-        <Text style={[styles.sectionNote, { color: colors.textTertiary }]}>
+        <Text
+          className="text-xs leading-4 text-muted-foreground mb-3"
+        >
           {payments.length} payment{payments.length === 1 ? '' : 's'} paid (outside this window).
         </Text>
       ) : null}
 
       {/* Restore control for archived */}
       {archived ? (
-        <TouchableOpacity
+        <Button
+          variant="secondary"
+          icon="refresh-outline"
+          label="Restore commitment"
           onPress={handleRestore}
           disabled={busy}
-          activeOpacity={0.7}
-          style={[
-            styles.restoreBtn,
-            { backgroundColor: colors.fillStrong },
-          ]}
-          accessibilityRole="button"
+          busy={busy}
+          className="mt-4"
           testID="commitment-restore"
-        >
-          <Ionicons name="refresh-outline" size={16} color={colors.text} />
-          <Text style={[styles.restoreBtnText, { color: colors.text }]}>
-            Restore commitment
-          </Text>
-        </TouchableOpacity>
+        />
       ) : null}
 
       <PaymentFlowSheet
@@ -582,224 +561,3 @@ export default function CommitmentDetailScreen() {
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    padding: 16,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    marginBottom: 8,
-  },
-  backLink: {
-    padding: 8,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  backLinkLabel: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  heroCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 20,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 10,
-  },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  name: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    flex: 1,
-  },
-  editPill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    minHeight: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editPillText: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  deleteBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-    marginBottom: 12,
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  typeLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-  },
-  divider: {
-    height: 1,
-    marginVertical: 12,
-  },
-  amountHero: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    fontVariant: tabularNumsVariant,
-    marginBottom: 8,
-  },
-  progressTrack: {
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  progressFill: {
-    height: 4,
-    borderRadius: 2,
-  },
-  remaining: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '400',
-  },
-  sectionTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    marginBottom: 10,
-  },
-  sectionNote: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: 12,
-  },
-  sectionSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  planCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-    marginBottom: 12,
-    gap: 4,
-  },
-  planLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  planCadence: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  planAmount: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    fontVariant: tabularNumsVariant,
-  },
-  planNote: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-  },
-  showAllButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    minHeight: 44,
-    marginTop: 4,
-  },
-  showAllLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  restoreBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 48,
-    borderRadius: 14,
-    marginTop: 16,
-  },
-  restoreBtnText: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-});

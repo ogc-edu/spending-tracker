@@ -9,11 +9,11 @@
   - **One-time:** payment + due date.
 - Each commitment also has a semantic **type**: credit card repayment, installment, BNPL, bill, subscription, rent, phone, owed or other (`src/components/commitmentMeta.ts`).
 - **Due tab** (`(tabs)/commitments.tsx`, titled "Due"):
-  - A summary strip: "Due by <last day of month>" and "<Next month> so far", both taken from `CashFlowService.snapshot`.
-  - Credit and pay-later account cards with their bills (see [credit-bills](credit-bills.md)).
-  - A **Commitments** list ordered by next unpaid due date: overdue first, fully paid last.
+  - A summary bento of two `MetricBentoCard`s: "Due by <last day of month>" (amber when > 0) and "<Next month> so far", both taken from `CashFlowService.snapshot`.
+  - A **Credit & PayLater bills** section: one `CommitmentPassCard` (account variant) per account with its bills (see [credit-bills](credit-bills.md)).
+  - An **Active commitments** list of `CommitmentPassCard`s (commitment variant) ordered by next unpaid due date: overdue first, fully paid last. Each shows the type icon, a countdown pill (Overdue / Due today / Due in Nd / Paid), the amount, an "X of Y months" amortization bar for fixed-term loans, and an inline **Pay** (opens `PaymentFlowSheet`, same `markPaid` path as the detail screen) on subscriptions.
   - A collapsible **Archived** list with a Restore button on each row.
-- **Detail** (`commitments/[id]`) lists *Upcoming* slots (first few, expandable) and *Paid history*.
+- **Detail** (`commitments/[id]`) shows a hero summary card, then *Upcoming* slots (first few, expandable) and *Paid history*, each in one grouped card of divided `ScheduleRow`s (`grouped` prop).
   - **Mark paid** opens `PaymentFlowSheet`, an account picker pre-selected with the last-used account. Choosing no account is allowed.
   - **Un-pay** asks for confirmation, then reverses everything.
 - **Delete** does one of two things. If the commitment has no paid payments, it is deleted permanently. If it has any, it is **archived** instead, and Restore brings it back.
@@ -23,7 +23,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/commitments.tsx`, `src/app/commitments/new.tsx`, `src/app/commitments/[id]/index.tsx`, `src/app/commitments/[id]/edit.tsx`, `src/app/commitments/_layout.tsx` |
-| Components | `src/components/CommitmentForm.tsx` (`commitmentFormSchema`, `COMMITMENT_KINDS`), `src/components/PaymentFlowSheet.tsx`, `src/components/ScheduleRow.tsx`, `src/components/ui/DueRow.tsx`, `src/components/ui/SummaryStrip.tsx`, `src/components/ConfirmSheet.tsx`, `src/components/commitmentMeta.ts` |
+| Components | `src/components/CommitmentForm.tsx` (`commitmentFormSchema`, `COMMITMENT_KINDS`), `src/components/PaymentFlowSheet.tsx`, `src/components/ScheduleRow.tsx`, `src/components/ui/DueRow.tsx`, `src/components/ui/MetricBentoCard.tsx`, `src/components/ui/CommitmentPassCard.tsx`, `src/components/ConfirmSheet.tsx`, `src/components/commitmentMeta.ts` |
 | Service | `src/services/CommitmentService.ts`; `src/services/CashFlowService.ts` (Due-strip totals) |
 | Engine | `src/engine/commitments.ts` (`commitmentSchedule`, `commitmentSlotAt`, `upcomingCommitments`, `remainingAfterPaid`, `compareByNextDue`), `src/engine/paymentCommitment.ts` (auto-created statement commitments, see [expenses](expenses.md)) |
 | Repository | `src/repositories/types.ts` (`CommitmentRepository`, `COMMITMENT_TYPES`, `COMMITMENT_FREQUENCIES`), `src/repositories/drizzle/commitmentRepository.ts` |

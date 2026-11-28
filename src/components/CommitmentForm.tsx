@@ -1,5 +1,5 @@
 /**
- * CommitmentForm (plan 008 UI) — create a commitment. React Hook Form + Zod.
+ * CommitmentForm (plan 008 UI) — create/edit a commitment. React Hook Form + Zod.
  *
  * Three shapes (fixed XOR ongoing XOR one-time, D4):
  *   - Installments (fixed monthly): total + payment + start date (+ optional
@@ -12,24 +12,27 @@
  * The commitment TYPE selector is the semantic category (PRD COM-1:
  * credit-card repayment, installment, BNPL, …); the shape selector above is
  * separate. Money fields are decimal strings converted to sen via
- * parseMoneyToSen on submit (the same pattern as BudgetForm/ExpenseForm); the
- * Zod schema is the single source of form validation and is exported so tests
- * can `safeParse` it.
+ * parseMoneyToSen on submit; the Zod schema is the single source of form
+ * validation and is exported so tests can `safeParse` it.
  */
-import { Controller, useForm } from 'react-hook-form';
+import { useState } from 'react';
+import { TouchableOpacity, View } from 'react-native';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-// TouchableOpacity + static style arrays, not Pressable's style function: NativeWind's css-interop
-// drops function styles on Android (rows collapse, buttons lose their fill) — same fix as 6d99648.
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { z } from 'zod';
 import { COMMITMENT_TYPES, type CommitmentInput } from '@/repositories/types';
 import { formatDDMMYYYY, isValidDateStr } from '@/utils/dates';
 import { parseMoneyToSen } from '@/utils/money';
 import { geistWeights, useTheme } from '@/theme';
-import { CalendarSheet } from './CalendarSheet';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/Button';
+import { Card, CardLabel } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import { Input } from '@/components/ui/input';
+import { Text } from '@/components/ui/text';
+import { useKeyboardAwareFocus } from '@/components/KeyboardAwareScrollView';
+import { CalendarSheet } from './CalendarSheet';
 import { COMMITMENT_TYPE_ICONS, COMMITMENT_TYPE_LABELS } from './commitmentMeta';
 
 /** Matches parseMoneyToSen's MONEY_RE: whole ringgit, ≤2 decimal sen. */
@@ -149,6 +152,8 @@ export function CommitmentForm({
   defaults,
 }: CommitmentFormProps) {
   const { colors } = useTheme();
+  const onKeyboardFocus = useKeyboardAwareFocus();
+
   const { control, handleSubmit, getValues, setValue } = useForm<CommitmentFormValues>({
     resolver: zodResolver(commitmentFormSchema),
     defaultValues: {
@@ -162,6 +167,8 @@ export function CommitmentForm({
       ...defaults,
     },
   });
+
+  const watchedKind = useWatch({ control, name: 'kind' });
 
   /** The date field whose CalendarSheet is open (calendar pick, no typing → the keyboard never covers the input). */
   const [dateField, setDateField] = useState<'startDate' | 'endDate' | 'dueDate' | null>(null);
@@ -179,31 +186,35 @@ export function CommitmentForm({
       control={control}
       name={name}
       render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>
+        <View className="gap-1.5">
+          <Text
+            className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+            style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+          >
             {label}
             {props.optional ? ' (optional)' : ''}
           </Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.surface,
-                borderColor: error ? colors.danger : colors.separator,
-                color: colors.text,
-              },
-            ]}
-            placeholderTextColor={colors.textTertiary}
+          <Input
             keyboardType={props.keyboardType ?? 'default'}
             placeholder={props.placeholder}
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
+            onFocus={onKeyboardFocus}
             editable={!submitting}
+            className={cn(error && 'border-destructive')}
+            style={{
+              backgroundColor: colors.fill,
+              borderColor: error ? colors.danger : colors.separator,
+              color: colors.text,
+            }}
             testID={`commitment-form-${name}`}
           />
           {error ? (
-            <Text style={[styles.fieldError, { color: colors.danger }]}>
+            <Text
+              className="text-xs leading-4 font-sans-medium text-destructive"
+              style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+            >
               {error.message}
             </Text>
           ) : null}
@@ -229,8 +240,11 @@ export function CommitmentForm({
       render={({ field: { value }, fieldState: { error } }) => {
         const minDate = name === 'endDate' && getValues('startDate') ? getValues('startDate') : undefined;
         return (
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>
+          <View className="gap-1.5">
+            <Text
+              className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+              style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+            >
               {label}
               {props.optional ? ' (optional)' : ''}
             </Text>
@@ -238,35 +252,43 @@ export function CommitmentForm({
               onPress={() => setDateField(name)}
               disabled={submitting}
               activeOpacity={0.75}
-              style={[
-                styles.dateField,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: error ? colors.danger : colors.separator,
-                },
-              ]}
+              className={cn(
+                'min-h-[48px] flex-row items-center gap-2.5 rounded-xl border px-3.5 py-3',
+                error ? 'border-destructive' : 'border-border',
+              )}
+              style={{
+                backgroundColor: colors.fill,
+                borderColor: error ? colors.danger : colors.separator,
+              }}
               accessibilityRole="button"
               accessibilityLabel={`${label}, ${value ? `${formatDDMMYYYY(value)}, picked` : 'not picked'}`}
               testID={`commitment-form-${name}`}
             >
               <Ionicons name="calendar-outline" size={18} color={colors.textTertiary} />
               <Text
-                style={[
-                  styles.dateValue,
-                  { color: value ? colors.text : colors.textTertiary },
-                ]}
+                className="flex-1 text-sm leading-[18px] font-sans-medium"
+                style={{
+                  color: value ? colors.text : colors.textTertiary,
+                  fontFamily: geistWeights.medium,
+                }}
               >
                 {value ? formatDDMMYYYY(value) : (props.placeholder ?? 'Select a date')}
               </Text>
               <Ionicons name="chevron-down" size={16} color={colors.textTertiary} />
             </TouchableOpacity>
             {minDate ? (
-              <Text style={[styles.dateHint, { color: colors.textTertiary }]}>
+              <Text
+                className="text-xs leading-4 text-muted-foreground"
+                style={{ color: colors.textTertiary }}
+              >
                 Earliest: {formatDDMMYYYY(minDate)}
               </Text>
             ) : null}
             {error ? (
-              <Text style={[styles.fieldError, { color: colors.danger }]}>
+              <Text
+                className="text-xs leading-4 font-sans-medium text-destructive"
+                style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+              >
                 {error.message}
               </Text>
             ) : null}
@@ -284,11 +306,8 @@ export function CommitmentForm({
       control={control}
       name={name}
       render={({ field: { value, onChange }, fieldState: { error } }) => (
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>
-            {name === 'kind' ? 'Schedule' : 'Type'}
-          </Text>
-          <View style={styles.chipWrap}>
+        <View className="gap-2">
+          <View className="flex-row flex-wrap gap-2">
             {options.map((option) => {
               const selected = value === option.value;
               return (
@@ -296,7 +315,6 @@ export function CommitmentForm({
                   key={option.value}
                   label={option.label}
                   icon={option.icon as never}
-                  iconColor={selected ? colors.onAccent : colors.textTertiary}
                   selected={selected}
                   onPress={() => onChange(option.value)}
                   testID={`commitment-form-${name}-${option.value}`}
@@ -305,7 +323,10 @@ export function CommitmentForm({
             })}
           </View>
           {error ? (
-            <Text style={[styles.fieldError, { color: colors.danger }]}>
+            <Text
+              className="text-xs leading-4 font-sans-medium text-destructive"
+              style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+            >
               {error.message}
             </Text>
           ) : null}
@@ -315,68 +336,103 @@ export function CommitmentForm({
   );
 
   return (
-    <View testID="commitment-form">
-      {renderChips('kind', COMMITMENT_KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] })))}
-      {renderField('name', 'Name', { placeholder: 'e.g. Phone installment' })}
-      {renderChips('type', COMMITMENT_TYPES.map((t) => ({ value: t, label: COMMITMENT_TYPE_LABELS[t], icon: COMMITMENT_TYPE_ICONS[t] })))}
-      <Controller
-        control={control}
-        name="kind"
-        render={({ field: { value } }) => (
-          <>{value === 'fixed' ? renderField('total', 'Total amount (RM)', { keyboardType: 'decimal-pad', placeholder: '0.00' }) : null}</>
+    <View className="gap-4" testID="commitment-form">
+      {/* Schedule Kind */}
+      <Card
+        className="p-4 gap-3"
+        style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
+      >
+        <CardLabel>Schedule</CardLabel>
+        {renderChips(
+          'kind',
+          COMMITMENT_KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] })),
         )}
-      />
-      {renderField('payment', 'Payment amount (RM)', { keyboardType: 'decimal-pad', placeholder: '0.00' })}
-      <Controller
-        control={control}
-        name="kind"
-        render={({ field: { value } }) => (
-          <>
-            {value !== 'one_time' ? (
-              renderDateField('startDate', 'Start date', { placeholder: 'Select a date' })
-            ) : null}
-            {value === 'fixed' ? (
-              renderDateField('endDate', 'End date', { optional: true, placeholder: 'Optional — select a date' })
-            ) : null}
-            {value === 'one_time' ? renderDateField('dueDate', 'Due date', { placeholder: 'Select a date' }) : null}
-          </>
-        )}
-      />
+      </Card>
 
-      <View style={styles.actions}>
-        {/* Secondary mirrors an unselected chip (surface + hairline border); primary mirrors a
-            selected chip (accent fill: ink in light, amber in dark) — one visual language. */}
-        <TouchableOpacity
+      {/* Name & Type */}
+      <Card
+        className="p-4 gap-4"
+        style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
+      >
+        <CardLabel>Details</CardLabel>
+        {renderField('name', 'Name', { placeholder: 'e.g. Phone installment' })}
+        <View className="gap-1.5">
+          <Text
+            className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+            style={{ color: colors.textSecondary, fontFamily: geistWeights.medium }}
+          >
+            Type
+          </Text>
+          {renderChips(
+            'type',
+            COMMITMENT_TYPES.map((t) => ({
+              value: t,
+              label: COMMITMENT_TYPE_LABELS[t],
+              icon: COMMITMENT_TYPE_ICONS[t],
+            })),
+          )}
+        </View>
+      </Card>
+
+      {/* Amounts */}
+      <Card
+        className="p-4 gap-4"
+        style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
+      >
+        <CardLabel>Amounts</CardLabel>
+        {watchedKind === 'fixed'
+          ? renderField('total', 'Total amount (RM)', {
+              keyboardType: 'decimal-pad',
+              placeholder: '0.00',
+            })
+          : null}
+        {renderField('payment', 'Payment amount (RM)', {
+          keyboardType: 'decimal-pad',
+          placeholder: '0.00',
+        })}
+      </Card>
+
+      {/* Dates */}
+      <Card
+        className="p-4 gap-4"
+        style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
+      >
+        <CardLabel>Dates</CardLabel>
+        {watchedKind !== 'one_time'
+          ? renderDateField('startDate', 'Start date', { placeholder: 'Select a date' })
+          : null}
+        {watchedKind === 'fixed'
+          ? renderDateField('endDate', 'End date', {
+              optional: true,
+              placeholder: 'Optional — select a date',
+            })
+          : null}
+        {watchedKind === 'one_time'
+          ? renderDateField('dueDate', 'Due date', { placeholder: 'Select a date' })
+          : null}
+      </Card>
+
+      {/* Actions */}
+      <View className="flex-row items-center gap-3 mt-1">
+        <Button
+          variant="secondary"
+          label="Cancel"
+          flex
           onPress={onCancel}
           disabled={submitting}
-          activeOpacity={0.75}
-          style={[
-            styles.cancelButton,
-            { backgroundColor: colors.surface, borderColor: colors.chipBorder },
-          ]}
-          accessibilityRole="button"
           testID="commitment-form-cancel"
-        >
-          <Text style={[styles.cancelText, { color: colors.text }]}>Cancel</Text>
-        </TouchableOpacity>
+        />
 
-        <TouchableOpacity
+        <Button
+          variant="default"
+          label={submitting ? 'Saving…' : submitLabel}
+          flex
+          className="flex-[2]"
           onPress={handleSubmit(onValid)}
           disabled={submitting}
-          activeOpacity={0.8}
-          style={[
-            styles.submitButton,
-            { backgroundColor: colors.accent },
-            submitting && styles.buttonDisabled,
-          ]}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: submitting, busy: submitting }}
+          busy={submitting}
           testID="commitment-form-submit"
-        >
-          <Text numberOfLines={1} style={[styles.submitText, { color: colors.onAccent }]}>
-            {submitting ? 'Saving…' : submitLabel}
-          </Text>
-        </TouchableOpacity>
+        />
       </View>
 
       <CalendarSheet
@@ -390,8 +446,16 @@ export function CommitmentForm({
               ? 'Select due date'
               : 'Select start date'
         }
-        value={dateField === 'endDate' ? getValues('endDate') || getValues('startDate') || null : dateField ? getValues(dateField) : null}
-        minDate={dateField === 'endDate' && getValues('startDate') ? getValues('startDate') : undefined}
+        value={
+          dateField === 'endDate'
+            ? getValues('endDate') || getValues('startDate') || null
+            : dateField
+              ? getValues(dateField)
+              : null
+        }
+        minDate={
+          dateField === 'endDate' && getValues('startDate') ? getValues('startDate') : undefined
+        }
         onSelect={(iso) => {
           if (!dateField) return;
           setValue(dateField, iso, { shouldValidate: true });
@@ -402,93 +466,3 @@ export function CommitmentForm({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  field: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    lineHeight: 18,
-    minHeight: 48,
-  },
-  dateField: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    minHeight: 48,
-  },
-  dateValue: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-  },
-  dateHint: {
-    marginTop: 4,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  fieldError: {
-    marginTop: 4,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 12,
-  },
-  cancelButton: {
-    flex: 1,
-    height: 50,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  submitButton: {
-    flex: 2,
-    height: 50,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitText: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-});

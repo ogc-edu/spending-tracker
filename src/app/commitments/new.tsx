@@ -6,16 +6,16 @@
  * list refreshes on focus (SQLite is the source of truth, A4).
  */
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { repositories } from '@/db';
 import { CommitmentService } from '@/services/CommitmentService';
 import { CommitmentForm } from '@/components/CommitmentForm';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { useToast } from '@/components/ToastProvider';
 import type { CommitmentInput } from '@/repositories/types';
-import { useTheme } from '@/theme';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -23,9 +23,9 @@ function errMsg(error: unknown): string {
 
 export default function NewCommitmentScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { authService } = useAuth();
   const toast = useToast();
-  const { colors } = useTheme();
   const [submitting, setSubmitting] = useState(false);
 
   const service = useMemo(() => {
@@ -48,10 +48,11 @@ export default function NewCommitmentScreen() {
 
   return (
     <KeyboardScreen>
-      <ScrollView
-        style={[styles.container, { backgroundColor: colors.bg }]}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAwareScrollView
+        contentContainerStyle={{
+          padding: 16,
+          paddingBottom: Math.max(32, insets.bottom + 16),
+        }}
         testID="new-commitment-screen"
       >
         <CommitmentForm
@@ -60,17 +61,7 @@ export default function NewCommitmentScreen() {
           submitting={submitting}
           onCancel={() => router.back()}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </KeyboardScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-});
