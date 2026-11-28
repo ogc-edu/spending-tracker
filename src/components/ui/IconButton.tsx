@@ -1,15 +1,16 @@
 import React from 'react';
 import {
-  StyleSheet,
   TouchableOpacity,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme';
 import { Glyph, type GlyphName } from './Glyph';
 
-export type IconButtonTone = 'muted' | 'accent' | 'danger';
+export type IconButtonTone = 'muted' | 'accent' | 'danger' | 'ghost' | 'primary';
+export type IconButtonVariant = 'secondary' | 'ghost' | 'primary';
 
 export interface IconButtonProps {
   /** Glyph name for design.jsonc glyphs */
@@ -21,12 +22,14 @@ export interface IconButtonProps {
   accessibilityLabel?: string;
   label?: string;
   tone?: IconButtonTone;
+  variant?: IconButtonVariant;
   filled?: boolean;
   disabled?: boolean;
   size?: number;
   glyphSize?: number;
   color?: string;
   bg?: string;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -39,12 +42,14 @@ export function IconButton({
   accessibilityLabel,
   label,
   tone,
+  variant = 'secondary',
   filled,
   disabled = false,
   size = 44,
   glyphSize = 20,
   color,
   bg,
+  className,
   style,
   testID,
 }: IconButtonProps) {
@@ -52,34 +57,66 @@ export function IconButton({
   const glyphName = glyph ?? name;
   const a11yLabel = accessibilityLabel ?? label ?? glyphName ?? (icon as string) ?? 'Button';
 
-  let iconColor = color ?? colors.text;
-  let bgColor = bg ?? colors.fill;
+  const resolvedVariant: IconButtonVariant =
+    tone === 'ghost' ? 'ghost' : tone === 'primary' ? 'primary' : variant;
+
+  let iconColor =
+    color ?? (resolvedVariant === 'primary' ? colors.onAccent : colors.text);
+  let bgColor =
+    bg ??
+    (resolvedVariant === 'primary'
+      ? colors.accent
+      : resolvedVariant === 'ghost'
+        ? 'transparent'
+        : colors.fill);
+  let borderColor =
+    resolvedVariant === 'primary'
+      ? colors.accent
+      : resolvedVariant === 'ghost'
+        ? 'transparent'
+        : colors.separator;
 
   if (tone === 'accent') {
-    iconColor = colors.accent;
-    if (filled) bgColor = colors.selectedBg;
+    iconColor = color ?? colors.accent;
+    if (filled) {
+      bgColor = bg ?? colors.selectedBg;
+      borderColor = colors.accent;
+    }
   } else if (tone === 'danger') {
-    iconColor = colors.danger;
+    iconColor = color ?? colors.danger;
   }
 
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
-      activeOpacity={0.6}
+      activeOpacity={0.65}
       accessibilityRole="button"
       accessibilityLabel={a11yLabel}
       accessibilityState={{ disabled }}
       testID={testID}
+      className={cn(
+        'min-w-[44px] min-h-[44px] items-center justify-center rounded-full border',
+        resolvedVariant === 'primary'
+          ? 'bg-primary border-primary'
+          : resolvedVariant === 'ghost'
+            ? 'bg-transparent border-transparent'
+            : 'bg-secondary border-border',
+        disabled && 'opacity-40',
+        className
+      )}
       style={[
-        styles.button,
         {
           width: size,
           height: size,
+          minWidth: 44,
+          minHeight: 44,
           borderRadius: size / 2,
+          borderWidth: 1,
           backgroundColor: bgColor,
+          borderColor,
         },
-        disabled && styles.disabled,
+        disabled ? { opacity: 0.4 } : undefined,
         style,
       ]}
     >
@@ -91,18 +128,3 @@ export function IconButton({
     </TouchableOpacity>
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-});

@@ -3,36 +3,18 @@
  *
  * The field starts at RM0.00 and reads every keystroke as a sen digit pushed
  * in from the right: 2 → 0 → 0 gives RM0.02 → RM0.20 → RM2.00, and backspace
- * shifts back the same way. There is no decimal point to type (number-pad
- * keyboard), so a malformed amount — two dots, three decimals, a stray minus —
- * cannot be entered at all; the reducer lives in `senFromInputText`.
- *
- * WHY THE INPUT IS INVISIBLE: a controlled TextInput paints the raw keystroke
- * ("RM0.007") for a frame before the re-render reformats it to "RM0.07" —
- * visible as a flicker on every key. So the TextInput holds plain digits and is
- * transparent; what the user sees is the formatted <Text> beside it, which only
- * ever renders a well-formed amount. The Pressable hands focus to the input, so
- * tapping anywhere on the field opens the keyboard as usual.
- *
- * Until a digit is entered the RM0.00 is rendered muted (a placeholder, not a
- * value), and while the field has focus a blinking caret sits after the amount
- * so the formatted Text still reads as something being typed into.
- *
- * The value crossing the props boundary stays the canonical form string
- * ("2.00", via formatSenInput), so callers keep the existing Zod money
- * grammar, parseMoneyToSen and the service boundary unchanged.
+ * shifts back the same way.
  */
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Pressable,
-  StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import {
   formatSen,
   formatSenInput,
@@ -40,7 +22,7 @@ import {
   senFromMoneyString,
   spokenMoneyLabel,
 } from '@/utils/money';
-import { colors, spacing, typography } from '@/theme';
+import { tabularNumsVariant } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { cn } from '@/lib/utils';
 
@@ -80,12 +62,10 @@ export function MoneyInput({
 }: MoneyInputProps) {
   const inputRef = useRef<TextInput>(null);
   const sen = senFromMoneyString(value);
-  const digits = String(sen); // what the hidden buffer holds: "0", "7", "200"…
-  const empty = sen === 0; // nothing entered yet → RM0.00 is a placeholder
+  const digits = String(sen);
+  const empty = sen === 0;
   const [focused, setFocused] = useState(false);
 
-  // Caret blink — the usual ~half-second cadence, native-driven so it costs no
-  // re-renders, and stopped (and reset visible) as soon as focus leaves.
   const [caretOpacity] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (!focused) return;
@@ -113,35 +93,28 @@ export function MoneyInput({
       className={cn(
         isHero
           ? 'justify-center items-center rounded-2xl bg-card border border-border px-4 py-6 min-h-[96px] w-full'
-          : 'justify-center border border-border rounded-lg bg-card px-4 py-3 min-h-[56px]',
+          : 'justify-center rounded-xl border border-border bg-card px-4 py-3 min-h-[56px]',
+        focused && !hasError && 'border-primary',
         hasError && 'border-destructive',
-        !editable && 'bg-muted/50',
+        !editable && 'bg-muted/50 opacity-70',
         className
       )}
-      style={[
-        isHero ? styles.heroWrap : styles.wrap,
-        hasError && styles.wrapError,
-        !editable && styles.wrapDisabled,
-        style,
-      ]}
+      style={style}
       {...({
         onChangeText: (text: string) => {
           onChangeValue(formatSenInput(senFromInputText(sen, text)));
         },
       } as object)}
     >
-      <View style={[styles.displayRow, isHero && styles.heroDisplayRow]}>
+      <View className={cn('flex-row items-center', isHero && 'justify-center')}>
         <Text
-          style={[
-            { fontVariant: ['tabular-nums'] },
-            isHero ? styles.heroDisplay : styles.display,
-            empty && styles.displayEmpty,
-          ]}
+          style={{ fontVariant: tabularNumsVariant }}
           className={cn(
             isHero
-              ? 'text-5xl font-black font-mono tracking-tighter text-foreground text-center'
-              : 'text-foreground font-semibold',
-            empty && 'text-muted-foreground opacity-50'
+              ? 'text-[44px] leading-[52px] font-sans-bold tracking-tight text-center'
+              : 'text-[22px] leading-[28px] font-sans-bold',
+            !isHero && empty && 'font-sans-semibold',
+            empty ? 'text-muted-foreground opacity-60' : 'text-foreground'
           )}
           testID={testID ? `${testID}-display` : undefined}
         >
@@ -149,10 +122,11 @@ export function MoneyInput({
         </Text>
         {focused ? (
           <Animated.View
-            style={[
-              isHero ? styles.heroCaret : styles.caret,
-              { opacity: caretOpacity },
-            ]}
+            style={{ opacity: caretOpacity }}
+            className={cn(
+              'bg-primary',
+              isHero ? 'w-[3px] h-[44px] ml-1 rounded-[1.5px]' : 'w-0.5 h-[26px] ml-0.5 rounded-[1px]'
+            )}
             accessibilityElementsHidden
             importantForAccessibility="no"
             testID={testID ? `${testID}-caret` : undefined}
@@ -161,11 +135,10 @@ export function MoneyInput({
       </View>
       <TextInput
         ref={inputRef}
-        style={styles.hiddenInput}
+        className="absolute inset-0 p-0 text-[22px] text-transparent opacity-0"
         keyboardType="number-pad"
         inputMode="numeric"
         value={digits}
-        // Caret and text are invisible; the formatted Text above is the field.
         caretHidden
         selection={{ start: digits.length, end: digits.length }}
         onChangeText={(text) => {
@@ -194,72 +167,3 @@ export function MoneyInput({
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: spacing.sm,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    minHeight: 56, // the amount is the primary field — taller than the 44pt minimum
-  },
-  heroWrap: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: spacing.md,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xl,
-    minHeight: 96,
-  },
-  wrapError: { borderColor: colors.danger },
-  wrapDisabled: { backgroundColor: colors.background },
-  displayRow: { flexDirection: 'row', alignItems: 'center' },
-  heroDisplayRow: { justifyContent: 'center' },
-  display: {
-    fontSize: typography.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  heroDisplay: {
-    fontSize: 48,
-    fontWeight: '900',
-    color: colors.text,
-    textAlign: 'center',
-    letterSpacing: -1,
-  },
-  /** No digits yet: the RM0.00 reads as a placeholder. */
-  displayEmpty: { color: colors.muted, fontWeight: '600' },
-  /** The "|" the user is typing against. */
-  caret: {
-    width: 2,
-    height: typography.title + 4,
-    marginLeft: 2,
-    borderRadius: 1,
-    backgroundColor: colors.accent,
-  },
-  heroCaret: {
-    width: 3,
-    height: 48,
-    marginLeft: 4,
-    borderRadius: 1.5,
-    backgroundColor: colors.accent,
-  },
-  /** Covers the field so taps land on it, but paints nothing. */
-  hiddenInput: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    color: 'transparent',
-    opacity: 0,
-    fontSize: typography.title,
-    padding: 0,
-  },
-});

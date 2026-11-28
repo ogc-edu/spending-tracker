@@ -1,23 +1,33 @@
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
 
 export interface DateTileProps {
   day: string | number;
   month: string;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-export function DateTile({ day, month, style, testID }: DateTileProps) {
+export function DateTile({ day, month, className, style, testID }: DateTileProps) {
   const { colors } = useTheme();
 
   return (
     <View
+      className={cn(
+        'w-10 h-10 rounded-[10px] items-center justify-center shrink-0 border border-border bg-secondary',
+        className,
+      )}
       style={[
-        styles.tile,
         {
+          width: 40,
+          height: 40,
+          borderRadius: 10,
           backgroundColor: colors.fill,
+          borderColor: colors.separator,
         },
         style,
       ]}
@@ -25,53 +35,25 @@ export function DateTile({ day, month, style, testID }: DateTileProps) {
     >
       <Text
         numberOfLines={1}
-        style={[
-          styles.day,
-          {
-            color: colors.text,
-          },
-        ]}
+        className="text-[15px] leading-4 font-sans-bold tabular-nums text-foreground text-center"
+        style={{
+          color: colors.text,
+          fontFamily: geistWeights.bold,
+          fontVariant: tabularNumsVariant,
+        }}
       >
         {day}
       </Text>
       <Text
         numberOfLines={1}
-        style={[
-          styles.month,
-          {
-            color: colors.textSecondary,
-          },
-        ]}
+        className="text-[9px] leading-[11px] font-sans-semibold tracking-[0.54px] text-muted-foreground text-center"
+        style={{
+          color: colors.textSecondary,
+          fontFamily: geistWeights.semiBold,
+        }}
       >
         {month.toUpperCase()}
       </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  tile: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  day: {
-    fontSize: 15,
-    lineHeight: 16,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    fontVariant: tabularNumsVariant,
-    textAlign: 'center',
-  },
-  month: {
-    fontSize: 9,
-    lineHeight: 11,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    letterSpacing: 0.54,
-    textAlign: 'center',
-  },
-});

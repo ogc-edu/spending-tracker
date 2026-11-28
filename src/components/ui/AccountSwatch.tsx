@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { cn } from '@/lib/utils';
 import { accountCardColor, useTheme, type AccountCardType } from '@/theme';
 
 export type { AccountCardType };
@@ -10,6 +11,7 @@ export interface AccountSwatchProps {
   shade?: number;
   color?: string;
   variant?: 'default' | 'settings';
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -19,38 +21,32 @@ export function AccountSwatch({
   shade = 0,
   color,
   variant = 'default',
+  className,
   style,
   testID,
 }: AccountSwatchProps) {
   const { scheme } = useTheme();
 
   const swatchColor = color ?? accountCardColor(accountType ?? 'bank', scheme, shade);
-
   const isSettings = variant === 'settings';
 
   return (
     <View
       testID={testID}
+      className={cn(
+        'shrink-0',
+        isSettings ? 'w-[30px] h-[20px] rounded-[4px]' : 'w-[22px] h-[15px] rounded-[3px]',
+        className
+      )}
       style={[
-        isSettings ? styles.settings : styles.default,
-        { backgroundColor: swatchColor },
+        {
+          width: isSettings ? 30 : 22,
+          height: isSettings ? 20 : 15,
+          borderRadius: isSettings ? 4 : 3,
+          backgroundColor: swatchColor,
+        },
         style,
       ]}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  default: {
-    width: 22,
-    height: 15,
-    borderRadius: 3,
-    flexShrink: 0,
-  },
-  settings: {
-    width: 30,
-    height: 20,
-    borderRadius: 4,
-    flexShrink: 0,
-  },
-});

@@ -1,8 +1,6 @@
 import React, { useEffect } from 'react';
 import {
   Pressable,
-  StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
@@ -13,6 +11,11 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import {
   accountCardColor,
   geistWeights,
@@ -40,13 +43,23 @@ export interface WalletCardProps {
   isOpen: boolean;
   onToggle: () => void;
   index?: number;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
 const COLLAPSED_HEIGHT = 76;
-const EXPANDED_HEIGHT = 172;
+const EXPANDED_HEIGHT = 186;
+const EXPANDED_EMPTY_HEIGHT = 134;
 const ANIMATION_DURATION = 220;
+
+const ACCOUNT_TYPE_BADGE: Record<AccountCardType, string> = {
+  bank: 'Bank',
+  cash: 'Cash',
+  ewallet: 'E-wallet',
+  credit_card: 'Credit',
+  paylater: 'Pay later',
+};
 
 export function WalletCard({
   id,
@@ -60,33 +73,37 @@ export function WalletCard({
   isOpen,
   onToggle,
   index = 0,
+  className,
   style,
   testID,
 }: WalletCardProps) {
   const { scheme, colors } = useTheme();
 
   const cardBg = accountCardColor(accountType, scheme, shade);
-
-  const heightValue = useSharedValue(isOpen ? EXPANDED_HEIGHT : COLLAPSED_HEIGHT);
+  const expandedHeight = lines.length > 0 ? EXPANDED_HEIGHT : EXPANDED_EMPTY_HEIGHT;
+  const heightValue = useSharedValue(isOpen ? expandedHeight : COLLAPSED_HEIGHT);
 
   useEffect(() => {
-    heightValue.value = withTiming(isOpen ? EXPANDED_HEIGHT : COLLAPSED_HEIGHT, {
+    heightValue.value = withTiming(isOpen ? expandedHeight : COLLAPSED_HEIGHT, {
       duration: ANIMATION_DURATION,
       easing: Easing.out(Easing.ease),
     });
-  }, [isOpen, heightValue]);
+  }, [isOpen, expandedHeight, heightValue]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     height: heightValue.value,
   }));
 
   const isDark = scheme === 'dark';
+  const badgeLabel = ACCOUNT_TYPE_BADGE[accountType] ?? 'Account';
 
   return (
     <Animated.View
+      className={cn('rounded-2xl overflow-hidden', className)}
       style={[
-        styles.cardContainer,
         {
+          borderRadius: 16,
+          overflow: 'hidden',
           marginTop: index === 0 ? 0 : -18,
           zIndex: index + 1,
           backgroundColor: cardBg,
@@ -101,156 +118,125 @@ export function WalletCard({
       ]}
       testID={testID}
     >
+      {/* Subtle top inner specular highlight hairline */}
+      <View
+        pointerEvents="none"
+        className="absolute top-0 left-0 right-0 h-[1px]"
+        style={{ backgroundColor: 'rgba(255,255,255,0.18)' }}
+      />
+
       <Pressable
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${kind}, ${amount} ${amountLabel}`}
         accessibilityState={{ expanded: isOpen }}
-        style={styles.pressable}
+        className="flex-1 py-3.5 px-4"
       >
         {/* Top summary row */}
-        <View style={styles.topRow}>
-          <View style={styles.left}>
+        <View className="flex-row justify-between items-start gap-2">
+          <View className="flex-1 min-w-0">
+            <View className="flex-row items-center gap-2 min-w-0">
+              <Text
+                numberOfLines={1}
+                className="shrink text-[15px] leading-5 font-sans-semibold text-white"
+                style={{ color: onCard.text, fontFamily: geistWeights.semiBold }}
+              >
+                {name}
+              </Text>
+              <Badge
+                tone="onAccent"
+                label={badgeLabel}
+                className="px-2 py-0"
+              />
+            </View>
             <Text
               numberOfLines={1}
-              style={[styles.name, { color: onCard.text }]}
-            >
-              {name}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.kind,
-                { color: onCard.text, opacity: onCard.textSoftOpacity },
-              ]}
+              className="text-xs leading-4 font-sans text-white/80 mt-0.5"
+              style={{ color: onCard.text, opacity: onCard.textSoftOpacity }}
             >
               {kind}
             </Text>
           </View>
 
-          <View style={styles.right}>
+          <View className="items-end">
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.7}
-              style={[styles.amount, { color: onCard.text }]}
+              className="text-[17px] leading-[22px] font-sans-bold tabular-nums text-white"
+              style={{
+                color: onCard.text,
+                fontFamily: geistWeights.bold,
+                fontVariant: tabularNumsVariant,
+              }}
             >
               {amount}
             </Text>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.amountLabel,
-                { color: onCard.text, opacity: onCard.textSoftOpacity },
-              ]}
-            >
-              {amountLabel}
-            </Text>
+            <View className="flex-row items-center gap-1 mt-0.5">
+              <Text
+                numberOfLines={1}
+                className="text-xs leading-4 font-sans text-white/80"
+                style={{ color: onCard.text, opacity: onCard.textSoftOpacity }}
+              >
+                {amountLabel}
+              </Text>
+              <Ionicons
+                name={isOpen ? 'chevron-up' : 'chevron-down'}
+                size={12}
+                color={onCard.text}
+                style={{ opacity: onCard.textSoftOpacity }}
+              />
+            </View>
           </View>
         </View>
 
-        {/* Expanded detail lines */}
-        {isOpen && lines.length > 0 ? (
-          <View
-            style={[
-              styles.detailsArea,
-              { borderTopColor: onCard.hairline },
-            ]}
+        {/* Expanded activity drawer */}
+        {isOpen ? (
+          <Card
+            className="mt-2.5 rounded-xl border p-2.5 gap-1.5"
+            style={{
+              backgroundColor: 'rgba(0,0,0,0.22)',
+              borderColor: onCard.hairline,
+            }}
           >
-            {lines.slice(0, 3).map((line, idx) => (
-              <View key={`${id}-line-${idx}`} style={styles.detailLine}>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.lineLabel, { color: onCard.text }]}
+            {lines.length > 0 ? (
+              lines.slice(0, 3).map((line, idx) => (
+                <View
+                  key={`${id}-line-${idx}`}
+                  className="flex-row justify-between items-center gap-2"
                 >
-                  {line.label}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.lineValue, { color: onCard.text }]}
-                >
-                  {line.value}
-                </Text>
-              </View>
-            ))}
-          </View>
+                  <Text
+                    numberOfLines={1}
+                    className="flex-1 text-[13px] leading-[17px] font-sans text-white/90"
+                    style={{ color: onCard.text, opacity: 0.9 }}
+                  >
+                    {line.label}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-[13px] leading-[17px] font-sans-semibold tabular-nums text-white"
+                    style={{
+                      color: onCard.text,
+                      fontFamily: geistWeights.semiBold,
+                      fontVariant: tabularNumsVariant,
+                    }}
+                  >
+                    {line.value}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <Text
+                numberOfLines={1}
+                className="text-[13px] leading-[17px] font-sans text-white/80"
+                style={{ color: onCard.text, opacity: onCard.textSoftOpacity }}
+              >
+                No recent activity yet
+              </Text>
+            )}
+          </Card>
         ) : null}
       </Pressable>
     </Animated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  cardContainer: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  pressable: {
-    flex: 1,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  left: {
-    flex: 1,
-    minWidth: 0,
-  },
-  right: {
-    alignItems: 'flex-end',
-  },
-  name: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  kind: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-    marginTop: 1,
-  },
-  amount: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  amountLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-    marginTop: 1,
-  },
-  detailsArea: {
-    marginTop: 14,
-    borderTopWidth: 1,
-    paddingTop: 12,
-    gap: 8,
-  },
-  detailLine: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  lineLabel: {
-    fontSize: 13,
-    lineHeight: 17,
-    opacity: 0.9,
-    flex: 1,
-  },
-  lineValue: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-});

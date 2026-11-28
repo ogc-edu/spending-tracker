@@ -4,9 +4,10 @@
  * optional trailing element (e.g. the categories Delete/Done actions).
  * Replaces the drift of ad-hoc sectionTitle/sectionNote style pairs.
  */
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, spacing, typography } from '@/theme';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
+import { geistWeights, useTheme } from '@/theme';
 
 export function SectionHeader({
   title,
@@ -21,27 +22,35 @@ export function SectionHeader({
   className?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+
   return (
-    <View style={[styles.wrap, style]} className={cn(className)}>
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>{title}</Text>
-        {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+    <View className={cn('mx-5 mb-3', className)} style={style}>
+      <View className="flex-row items-center gap-2">
+        <Text
+          className="text-[17px] leading-[22px] font-sans-bold tracking-tight text-foreground shrink"
+          style={{
+            color: colors.text,
+            fontFamily: geistWeights.bold,
+          }}
+        >
+          {title}
+        </Text>
+        {trailing ? (
+          <View className="ml-auto flex-row items-center gap-2">{trailing}</View>
+        ) : null}
       </View>
-      {note ? <Text style={styles.note}>{note}</Text> : null}
+      {note ? (
+        <Text
+          className="text-xs leading-4 font-sans-medium text-muted-foreground mt-1"
+          style={{
+            color: colors.textSecondary,
+            fontFamily: geistWeights.medium,
+          }}
+        >
+          {note}
+        </Text>
+      ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { marginHorizontal: spacing.xl, marginBottom: spacing.md },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: {
-    fontSize: typography.emphasis,
-    fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.2,
-    flexShrink: 1,
-  },
-  trailing: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  note: { fontSize: typography.caption, color: colors.muted, marginTop: spacing.xs, fontWeight: '500' },
-});

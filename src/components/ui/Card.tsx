@@ -21,9 +21,9 @@ function Card({
   ...props
 }: CardProps) {
   const toneClasses = {
-    plain: 'bg-card border-border/60',
-    tint: 'bg-emerald-50/80 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40',
-    danger: 'bg-rose-50/80 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/40',
+    plain: 'bg-card border-border',
+    tint: 'bg-primary/10 border-primary/25',
+    danger: 'bg-destructive/10 border-destructive/25',
     accent: 'bg-primary border-primary',
   }[tone];
 
@@ -34,7 +34,7 @@ function Card({
       <View
         testID={testID}
         className={cn(
-          'rounded-2xl border border-border/60 bg-card p-5',
+          'rounded-2xl border border-border bg-card p-5',
           toneClasses,
           className
         )}
@@ -64,7 +64,7 @@ function CardTitle({
       ref={ref}
       role="heading"
       aria-level={3}
-      className={cn('text-lg font-bold tracking-tight text-foreground leading-snug', className)}
+      className={cn('text-lg font-sans-bold tracking-tight text-foreground leading-snug', className)}
       {...props}
     />
   );
@@ -76,7 +76,7 @@ function CardDescription({
 }: React.ComponentProps<typeof Text> & React.RefAttributes<typeof Text>) {
   return (
     <Text
-      className={cn('text-muted-foreground text-sm font-medium leading-relaxed', className)}
+      className={cn('text-muted-foreground text-sm font-sans-medium leading-relaxed', className)}
       {...props}
     />
   );
@@ -101,7 +101,7 @@ function CardFooter({
   );
 }
 
-/** Small uppercase micro-label used at the top of cards ("Available Balance"). */
+/** Small uppercase micro-label used at the top of cards. */
 function CardLabel({
   children,
   onAccent = false,
@@ -114,7 +114,7 @@ function CardLabel({
   return (
     <Text
       className={cn(
-        'text-xs font-bold uppercase tracking-wider text-muted-foreground',
+        'text-xs font-sans-semibold uppercase tracking-wider text-muted-foreground',
         onAccent && 'text-primary-foreground/80',
         className
       )}

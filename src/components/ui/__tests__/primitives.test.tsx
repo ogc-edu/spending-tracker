@@ -3,43 +3,39 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { ThemeProvider } from '@/theme';
+import { ThemeProvider, themes } from '@/theme';
 import {
   AccountSwatch,
+  Badge,
   BarChart,
   BreakdownRow,
   CategoryTile,
   Chip,
-  CreditAccountCard,
+  CommitmentPassCard,
   DateTile,
   DayHeader,
   DueRow,
   EmptyState,
   ExpenseRow,
+  Button,
   FilterPill,
   FormGroup,
   FormRow,
   Glyph,
   IconButton,
   Money,
-  MoneyDisplay,
   OptionTile,
-  PrimaryButton,
   ScreenTitleBlock,
   SearchField,
   SegmentedControl,
   SettingsGroup,
   SettingsRow,
   Sheet,
-  StatusPill,
   Stepper,
-  SummaryStrip,
-  Surface,
+  MetricBentoCard,
   Switch,
   TabBar,
-  TextLinkButton,
   Toast,
-  TouchTarget,
   WalletStack,
 } from '../index';
 
@@ -132,232 +128,6 @@ async function render(element: React.ReactElement): Promise<ReactTestRenderer> {
   return tree;
 }
 
-describe('Plan 002 — Reusable UI Component Primitives', () => {
-  describe('MoneyDisplay', () => {
-    it('formats basic integer sen with Malaysian Ringgit prefix and 2 decimals', async () => {
-      const tree = await render(<MoneyDisplay amountInSen={190000} testID="money-1" />);
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('RM1,900.00');
-    });
-
-    it('pads single-digit cents correctly', async () => {
-      const tree = await render(<MoneyDisplay amountInSen={5} testID="money-cents" />);
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('RM0.05');
-    });
-
-    it('formats zero sen cleanly', async () => {
-      const tree = await render(<MoneyDisplay amountInSen={0} testID="money-zero" />);
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('RM0.00');
-    });
-
-    it('formats negative amounts with minus sign', async () => {
-      const tree = await render(<MoneyDisplay amountInSen={-15000} testID="money-neg" />);
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('-RM150.00');
-    });
-
-    it('adds + trend prefix for positive values when trendPrefix is true', async () => {
-      const tree = await render(
-        <MoneyDisplay amountInSen={250000} trendPrefix testID="money-pos-trend" />
-      );
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('+RM2,500.00');
-    });
-
-    it('preserves - prefix for negative values when trendPrefix is true', async () => {
-      const tree = await render(
-        <MoneyDisplay amountInSen={-4500} trendPrefix testID="money-neg-trend" />
-      );
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('-RM45.00');
-    });
-
-    it('does not add + prefix for zero when trendPrefix is true', async () => {
-      const tree = await render(
-        <MoneyDisplay amountInSen={0} trendPrefix testID="money-zero-trend" />
-      );
-      const text = tree.root.findByType(Text);
-      const content = Array.isArray(text.props.children)
-        ? text.props.children.join('')
-        : String(text.props.children);
-      expect(content).toBe('RM0.00');
-    });
-
-    it('applies tabular-nums fontVariant for monospaced numeric layout', async () => {
-      const tree = await render(<MoneyDisplay amountInSen={1234} testID="money-tabular" />);
-      const text = tree.root.findByType(Text);
-      const flattened = StyleSheet.flatten(text.props.style as never) as {
-        fontVariant?: string[];
-      };
-      expect(flattened.fontVariant).toEqual(['tabular-nums']);
-    });
-
-    it('applies size classes appropriately', async () => {
-      const treeHero = await render(
-        <MoneyDisplay amountInSen={10000} size="hero" testID="money-hero" />
-      );
-      const heroText = treeHero.root.findByType(Text);
-      expect(heroText.props.className).toContain('text-4xl');
-
-      const treeXs = await render(
-        <MoneyDisplay amountInSen={10000} size="xs" testID="money-xs" />
-      );
-      const xsText = treeXs.root.findByType(Text);
-      expect(xsText.props.className).toContain('text-xs');
-    });
-
-    it('dims the cents portion when dimCents is true', async () => {
-      const tree = await render(
-        <MoneyDisplay amountInSen={190050} dimCents testID="money-dimmed" />
-      );
-      const centsEl = tree.root.findByProps({ testID: 'money-dimmed-cents' });
-      expect(centsEl.props.className).toContain('opacity-60');
-      expect(centsEl.props.children).toBe('.50');
-    });
-
-    it('exposes spoken accessibility labels', async () => {
-      const tree = await render(<MoneyDisplay amountInSen={190000} testID="money-a11y" />);
-      const text = tree.root.findByType(Text);
-      expect(text.props.accessibilityLabel).toBe(
-        'one thousand nine hundred ringgit'
-      );
-
-      const treeWithTrend = await render(
-        <MoneyDisplay amountInSen={190000} trendPrefix testID="money-a11y-trend" />
-      );
-      const trendText = treeWithTrend.root.findByType(Text);
-      expect(trendText.props.accessibilityLabel).toBe(
-        'plus one thousand nine hundred ringgit'
-      );
-    });
-  });
-
-  describe('StatusPill', () => {
-    it('renders label and healthy variant classes', async () => {
-      const tree = await render(
-        <StatusPill variant="healthy" label="Healthy Surplus" testID="pill-healthy" />
-      );
-      const pill = tree.root.findByType(View);
-      expect(pill.props.className).toContain('bg-emerald-500/10');
-      expect(pill.props.className).toContain('border-emerald-500/30');
-
-      const label = tree.root.findByProps({ testID: 'pill-healthy-label' });
-      expect(label.props.children).toBe('Healthy Surplus');
-      expect(label.props.className).toContain('text-emerald-700');
-    });
-
-    it('renders warning and danger variants correctly', async () => {
-      const treeWarn = await render(
-        <StatusPill variant="warning" label="Tight Margin" testID="pill-warn" />
-      );
-      expect(treeWarn.root.findByType(View).props.className).toContain(
-        'bg-amber-500/10'
-      );
-
-      const treeDanger = await render(
-        <StatusPill variant="danger" label="Deficit" testID="pill-danger" />
-      );
-      expect(treeDanger.root.findByType(View).props.className).toContain(
-        'bg-rose-500/10'
-      );
-    });
-
-    it('renders dot indicator when dot is true', async () => {
-      const tree = await render(
-        <StatusPill variant="accent" label="Active" dot testID="pill-dot" />
-      );
-      const dotEl = tree.root.findByProps({ testID: 'pill-dot-dot' });
-      expect(dotEl.props.className).toContain('bg-cyan-500');
-      expect(dotEl.props.className).toContain('rounded-full');
-    });
-
-    it('omits dot indicator by default', async () => {
-      const tree = await render(
-        <StatusPill variant="neutral" label="Neutral" testID="pill-no-dot" />
-      );
-      expect(tree.root.findAllByProps({ testID: 'pill-no-dot-dot' })).toHaveLength(0);
-    });
-
-    it('exposes accessibility role text and label', async () => {
-      const tree = await render(
-        <StatusPill variant="healthy" label="All Good" testID="pill-a11y" />
-      );
-      const pill = tree.root.findByType(View);
-      expect(pill.props.accessibilityRole).toBe('text');
-      expect(pill.props.accessibilityLabel).toBe('All Good');
-    });
-  });
-
-
-
-  describe('TouchTarget', () => {
-    it('enforces minimum 44px hit target boundaries by default', async () => {
-      const tree = await render(
-        <TouchTarget testID="touch-default">
-          <Text>Tap</Text>
-        </TouchTarget>
-      );
-      const target = tree.root.findByProps({ accessibilityRole: 'button' });
-      const flattened = StyleSheet.flatten(target.props.style) as {
-        minHeight: number;
-        minWidth: number;
-      };
-      expect(flattened.minHeight).toBe(44);
-      expect(flattened.minWidth).toBe(44);
-      expect(target.props.accessibilityRole).toBe('button');
-    });
-
-    it('allows custom minHeight (e.g. 48px)', async () => {
-      const tree = await render(
-        <TouchTarget minHeight={48} testID="touch-48">
-          <Text>Tap</Text>
-        </TouchTarget>
-      );
-      const target = tree.root.findByProps({ accessibilityRole: 'button' });
-      const flattened = StyleSheet.flatten(target.props.style) as {
-        minHeight: number;
-        minWidth: number;
-      };
-      expect(flattened.minHeight).toBe(48);
-      expect(flattened.minWidth).toBe(48);
-    });
-
-    it('dispatches onPress events when pressed', async () => {
-      const onPress = jest.fn();
-      const tree = await render(
-        <TouchTarget onPress={onPress} testID="touch-press">
-          <Text>Tap</Text>
-        </TouchTarget>
-      );
-      const target = tree.root.findByProps({ accessibilityRole: 'button' });
-      await act(async () => {
-        target.props.onPress();
-      });
-      expect(onPress).toHaveBeenCalledTimes(1);
-    });
-  });
-});
-
 describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   describe('Glyph', () => {
     it('renders all required glyphs without throwing', async () => {
@@ -412,18 +182,17 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
     });
   });
 
-  describe('PrimaryButton', () => {
-    it('renders primary variant with 52dp height and radius 14dp', async () => {
+  describe('Button', () => {
+    it('renders default lg variant at 52dp and handles press', async () => {
       const onPress = jest.fn();
       const tree = await render(
         <ThemeProvider>
-          <PrimaryButton title="Save expense" onPress={onPress} testID="btn-primary" />
+          <Button size="lg" label="Save expense" onPress={onPress} testID="btn-primary" />
         </ThemeProvider>
       );
       const btn = findByTestId(tree, 'btn-primary');
-      const style = StyleSheet.flatten(btn.props.style) as { height: number; borderRadius: number };
-      expect(style.height).toBe(52);
-      expect(style.borderRadius).toBe(14);
+      const style = StyleSheet.flatten(btn.props.style) as { minHeight: number };
+      expect(style.minHeight).toBe(52);
 
       await act(async () => {
         btn.props.onPress();
@@ -431,29 +200,25 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       expect(onPress).toHaveBeenCalledTimes(1);
     });
 
-    it('supports secondary variant', async () => {
+    it('is inert while busy', async () => {
       const tree = await render(
         <ThemeProvider>
-          <PrimaryButton title="Cancel" variant="secondary" testID="btn-secondary" />
+          <Button label="Save" busy testID="btn-busy" />
         </ThemeProvider>
       );
-      const btn = findByTestId(tree, 'btn-secondary');
-      expect(btn).toBeDefined();
+      expect(findByTestId(tree, 'btn-busy').props.disabled).toBe(true);
     });
-  });
 
-  describe('TextLinkButton', () => {
-    it('enforces min 44dp touch target and handles press', async () => {
+    it('link variant keeps a 44dp touch target and handles press', async () => {
       const onPress = jest.fn();
       const tree = await render(
         <ThemeProvider>
-          <TextLinkButton label="See all" onPress={onPress} testID="link-btn" />
+          <Button variant="link" size="sm" label="See all" onPress={onPress} testID="link-btn" />
         </ThemeProvider>
       );
       const btn = findByTestId(tree, 'link-btn');
-      const style = StyleSheet.flatten(btn.props.style) as { minHeight: number; minWidth: number };
+      const style = StyleSheet.flatten(btn.props.style) as { minHeight: number };
       expect(style.minHeight).toBe(44);
-      expect(style.minWidth).toBe(44);
 
       await act(async () => {
         btn.props.onPress();
@@ -463,23 +228,31 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('Chip', () => {
-    it('renders 36dp pill chip with selected and unselected states', async () => {
+    it('renders >=44dp pill chip with selected, unselected, icon, and dotColor states', async () => {
       const onPress = jest.fn();
       const tree = await render(
         <ThemeProvider>
-          <Chip label="Food" selected onPress={onPress} testID="chip-selected" />
+          <Chip
+            label="Food"
+            selected
+            icon="fast-food-outline"
+            dotColor="#10B981"
+            onPress={onPress}
+            testID="chip-selected"
+          />
           <Chip label="Transport" selected={false} onPress={onPress} testID="chip-unselected" />
         </ThemeProvider>
       );
 
       const sel = findByTestId(tree, 'chip-selected');
-      const styleSel = StyleSheet.flatten(sel.props.style) as { height: number; borderRadius: number };
-      expect(styleSel.height).toBe(36);
-      expect(styleSel.borderRadius).toBe(18);
+      const styleSel = StyleSheet.flatten(sel.props.style) as { minHeight: number; borderRadius: number };
+      expect(styleSel.minHeight).toBeGreaterThanOrEqual(44);
+      expect(styleSel.borderRadius).toBeGreaterThanOrEqual(18);
+      expect(findByTestId(tree, 'chip-selected-dot')).toBeDefined();
 
       const unsel = findByTestId(tree, 'chip-unselected');
-      const styleUnsel = StyleSheet.flatten(unsel.props.style) as { height: number };
-      expect(styleUnsel.height).toBe(36);
+      const styleUnsel = StyleSheet.flatten(unsel.props.style) as { minHeight: number };
+      expect(styleUnsel.minHeight).toBeGreaterThanOrEqual(44);
 
       await act(async () => {
         sel.props.onPress();
@@ -500,16 +273,23 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('FilterPill', () => {
-    it('renders 32dp pill with 12dp horizontal padding', async () => {
+    it('renders >=44dp pill with 12dp horizontal padding and optional dotColor', async () => {
       const tree = await render(
         <ThemeProvider>
-          <FilterPill label="This month" selected testID="pill-1" />
+          <FilterPill
+            label="This month"
+            selected
+            icon="calendar-outline"
+            dotColor="#10B981"
+            testID="pill-1"
+          />
         </ThemeProvider>
       );
       const pill = findByTestId(tree, 'pill-1');
-      const style = StyleSheet.flatten(pill.props.style) as { height: number; paddingHorizontal: number };
-      expect(style.height).toBe(32);
+      const style = StyleSheet.flatten(pill.props.style) as { minHeight: number; paddingHorizontal: number };
+      expect(style.minHeight).toBeGreaterThanOrEqual(44);
       expect(style.paddingHorizontal).toBe(12);
+      expect(findByTestId(tree, 'pill-1-dot')).toBeDefined();
     });
   });
 
@@ -545,7 +325,7 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('Switch', () => {
-    it('renders 51x31dp track with accessible switch role', async () => {
+    it('renders >=44dp touch target and 51x31dp track with accessible switch role', async () => {
       const onValueChange = jest.fn();
       const tree = await render(
         <ThemeProvider>
@@ -556,9 +336,14 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       expect(sw.props.accessibilityRole).toBe('switch');
       expect(sw.props.accessibilityState.checked).toBe(false);
 
-      const style = StyleSheet.flatten(sw.props.style) as { width: number; height: number };
-      expect(style.width).toBe(51);
-      expect(style.height).toBe(31);
+      const style = StyleSheet.flatten(sw.props.style) as { minHeight: number; minWidth: number };
+      expect(style.minHeight).toBeGreaterThanOrEqual(44);
+      expect(style.minWidth).toBeGreaterThanOrEqual(51);
+
+      const track = findByTestId(tree, 'switch-track');
+      const trackStyle = StyleSheet.flatten(track.props.style) as { width: number; height: number };
+      expect(trackStyle.width).toBe(51);
+      expect(trackStyle.height).toBe(31);
 
       await act(async () => {
         sw.props.onPress();
@@ -568,7 +353,7 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('Stepper', () => {
-    it('renders [−] value [+] with 44x40dp buttons and modifies value', async () => {
+    it('renders [−] value [+] with 44x44dp buttons and modifies value', async () => {
       const onChange = jest.fn();
       const tree = await render(
         <ThemeProvider>
@@ -578,9 +363,10 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       const incBtn = findByTestId(tree, 'stepper-increase');
       const decBtn = findByTestId(tree, 'stepper-decrease');
 
-      const incStyle = StyleSheet.flatten(incBtn.props.style) as { width: number; height: number };
+      const incStyle = StyleSheet.flatten(incBtn.props.style) as { width: number; height: number; minHeight: number };
       expect(incStyle.width).toBe(44);
-      expect(incStyle.height).toBe(40);
+      expect(incStyle.height).toBe(44);
+      expect(incStyle.minHeight).toBeGreaterThanOrEqual(44);
 
       await act(async () => {
         incBtn.props.onPress();
@@ -610,29 +396,17 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
         </ThemeProvider>
       );
       const tile = findByTestId(tree, 'opt-tile');
-      const style = StyleSheet.flatten(tile.props.style) as { minHeight: number; borderRadius: number };
-      expect(style.minHeight).toBe(48);
-      expect(style.borderRadius).toBe(12);
+      const classes = tree.root
+        .findAll((n) => n.props?.testID === 'opt-tile' && typeof n.props.className === 'string')
+        .map((n) => n.props.className as string)
+        .join(' ');
+      expect(classes).toContain('min-h-[48px]');
+      expect(classes).toContain('rounded-xl');
 
       await act(async () => {
         tile.props.onPress();
       });
       expect(onPress).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('Surface', () => {
-    it('renders surface with 16dp radius', async () => {
-      const tree = await render(
-        <ThemeProvider>
-          <Surface testID="surface">
-            <Text>Panel</Text>
-          </Surface>
-        </ThemeProvider>
-      );
-      const surface = findByTestId(tree, 'surface');
-      const style = StyleSheet.flatten(surface.props.style) as { borderRadius: number };
-      expect(style.borderRadius).toBe(16);
     });
   });
 
@@ -676,12 +450,12 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('SearchField', () => {
-    it('renders 40dp field with 10dp radius and handles text change', async () => {
+    it('renders >=44dp field with 12dp radius and clear button', async () => {
       const onChangeText = jest.fn();
       const tree = await render(
         <ThemeProvider>
           <SearchField
-            value=""
+            value="coffee"
             onChangeText={onChangeText}
             placeholder="Search notes"
             testID="search"
@@ -689,9 +463,19 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
         </ThemeProvider>
       );
       const search = findByTestId(tree, 'search');
-      const style = StyleSheet.flatten(search.props.style) as { height: number; borderRadius: number };
-      expect(style.height).toBe(40);
-      expect(style.borderRadius).toBe(10);
+      const style = StyleSheet.flatten(search.props.style) as { minHeight: number; borderRadius: number };
+      expect(style.minHeight).toBeGreaterThanOrEqual(44);
+      expect(style.borderRadius).toBe(12);
+
+      const clearBtn = findByTestId(tree, 'search-clear');
+      const clearStyle = StyleSheet.flatten(clearBtn.props.style) as { minHeight: number; minWidth: number };
+      expect(clearStyle.minHeight).toBeGreaterThanOrEqual(44);
+      expect(clearStyle.minWidth).toBeGreaterThanOrEqual(44);
+
+      await act(async () => {
+        clearBtn.props.onPress();
+      });
+      expect(onChangeText).toHaveBeenCalledWith('');
     });
   });
 
@@ -802,6 +586,23 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       const style = StyleSheet.flatten(row.props.style) as { minHeight: number };
       expect(style.minHeight).toBe(60);
     });
+
+    it('renders optional countdown badge when badge prop is provided', async () => {
+      const tree = await render(
+        <ThemeProvider>
+          <DueRow
+            day={1}
+            month="Nov"
+            name="Internet"
+            meta="Monthly"
+            amount="RM149.00"
+            badge={{ label: 'Overdue', variant: 'destructive' }}
+            testID="due-badge-row"
+          />
+        </ThemeProvider>
+      );
+      expect(tree.root.findByProps({ children: 'Overdue' })).toBeDefined();
+    });
   });
 
   describe('ExpenseRow', () => {
@@ -860,7 +661,7 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('Sheet', () => {
-    it('renders bottom sheet modal with 20dp top radius and handle', async () => {
+    it('renders bottom sheet modal with 24dp top radius and handle', async () => {
       const onClose = jest.fn();
       const tree = await render(
         <ThemeProvider>
@@ -871,7 +672,7 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       );
       const card = findByTestId(tree, 'sheet-card');
       const style = StyleSheet.flatten(card.props.style) as { borderTopLeftRadius: number };
-      expect(style.borderTopLeftRadius).toBe(20);
+      expect(style.borderTopLeftRadius).toBe(24);
     });
   });
 
@@ -890,7 +691,7 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
   });
 
   describe('EmptyState', () => {
-    it('renders 1-line headline, 1-line caption, and optional button', async () => {
+    it('renders wrapping headline, caption, and optional button', async () => {
       const onBtn = jest.fn();
       const tree = await render(
         <ThemeProvider>
@@ -904,10 +705,10 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
         </ThemeProvider>
       );
       const headline = tree.root.findByProps({ children: 'No commitments due' });
-      expect(headline.props.numberOfLines).toBe(1);
+      expect(headline.props.numberOfLines).toBeUndefined();
 
       const caption = tree.root.findByProps({ children: 'All upcoming bills are paid.' });
-      expect(caption.props.numberOfLines).toBe(1);
+      expect(caption.props.numberOfLines).toBeUndefined();
     });
   });
 
@@ -968,10 +769,19 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       const card2 = findByTestId(tree, 'stack-card-cash');
       const style2 = StyleSheet.flatten(card2.props.style) as { marginTop: number };
       expect(style2.marginTop).toBe(-18);
+
+      // Tapping a card opens its activity drawer and shows type badge
+      expect(card1.findByType(Badge).props.label).toBe('Bank');
+      expect(card2.findByType(Badge).props.label).toBe('Cash');
+      const bankPressable = card1.findByProps({ accessibilityRole: 'button' });
+      await act(async () => {
+        bankPressable.props.onPress();
+      });
+      expect(tree.root.findByProps({ children: 'No recent activity yet' })).toBeDefined();
     });
   });
 
-  describe('CreditAccountCard', () => {
+  describe('CommitmentPassCard', () => {
     it('renders credit account card with Pay pill on unpaid bill and Paid pill on paid bill', async () => {
       const onPay = jest.fn();
       const account = {
@@ -999,7 +809,7 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
 
       const tree = await render(
         <ThemeProvider>
-          <CreditAccountCard account={account} bills={bills} onPay={onPay} testID="credit-card" />
+          <CommitmentPassCard account={account} bills={bills} onPay={onPay} testID="credit-card" />
         </ThemeProvider>
       );
 
@@ -1013,6 +823,32 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
 
       const paidText = tree.root.findByProps({ children: 'Paid' });
       expect(paidText).toBeDefined();
+    });
+  });
+
+  describe('CommitmentPassCard commitment variant', () => {
+    it('renders amortization progress and inline Pay', async () => {
+      const onPay = jest.fn();
+      const tree = await render(
+        <ThemeProvider>
+          <CommitmentPassCard
+            variant="commitment"
+            title="Car loan"
+            icon="car-outline"
+            dueText="Due 4 Dec"
+            amountSen={50_000}
+            badge={{ label: 'Due in 4d', variant: 'warning' }}
+            progress={{ percent: 25, caption: '3 of 12 months' }}
+            onPay={onPay}
+            testID="pass"
+          />
+        </ThemeProvider>
+      );
+      expect(tree.root.findByProps({ children: '3 of 12 months' })).toBeDefined();
+      await act(async () => {
+        findByTestId(tree, 'pass-pay').props.onPress();
+      });
+      expect(onPay).toHaveBeenCalled();
     });
   });
 
@@ -1042,6 +878,14 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
         actionBtn.props.onPress();
       });
       expect(onAction).toHaveBeenCalledTimes(1);
+
+      // Active pill keeps rounded-full overflow-hidden + borderRadius: 999 on Android Fabric
+      const expensesPill = expensesTab
+        .findAllByType(View)
+        .find((v) => typeof v.props.className === 'string' && v.props.className.includes('rounded-full'));
+      expect(expensesPill?.props.className).toContain('overflow-hidden');
+      const pillStyle = StyleSheet.flatten(expensesPill?.props.style) as { borderRadius: number };
+      expect(pillStyle.borderRadius).toBe(999);
     });
   });
 
@@ -1059,38 +903,44 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
     });
   });
 
-  describe('SummaryStrip', () => {
-    it('renders Home 2 equal columns with emphasis on due amount', async () => {
+  describe('MetricBentoCard', () => {
+    it('renders a tinted warning tile that is tappable', async () => {
+      const onPress = jest.fn();
       const tree = await render(
         <ThemeProvider>
-          <SummaryStrip
-            spentAmount="RM396.00"
-            spentMeta="12 expenses"
-            dueAmount="RM1,187.50"
-            dueMeta="3 to pay"
-            testID="home-strip"
+          <MetricBentoCard
+            icon="calendar-outline"
+            label="Due by 31 Oct"
+            amountSen={118_750}
+            tone="warning"
+            meta="3 to pay"
+            onPress={onPress}
+            testID="due-tile"
           />
         </ThemeProvider>
       );
-      const strip = findByTestId(tree, 'home-strip');
-      expect(strip).toBeDefined();
+      const tile = findByTestId(tree, 'due-tile');
+      await act(async () => {
+        tile.props.onPress();
+      });
+      expect(onPress).toHaveBeenCalled();
+      expect(tree.root.findByProps({ children: 'RM1,187.50' })).toBeDefined();
+      expect(tree.root.findByProps({ children: '3 to pay' })).toBeDefined();
     });
 
-    it('renders Due 1 row variant', async () => {
+    it('renders a static tile without onPress', async () => {
       const tree = await render(
         <ThemeProvider>
-          <SummaryStrip
-            variant="due"
-            dueLabel="Due by 31 Oct"
-            dueAmount="RM1,187.50"
-            nextLabel="November so far"
-            nextAmount="RM1,536.00"
-            testID="due-strip"
+          <MetricBentoCard
+            icon="receipt-outline"
+            label="Spent this month"
+            amountSen={39_600}
+            meta="12 expenses"
+            testID="spent-tile"
           />
         </ThemeProvider>
       );
-      const strip = findByTestId(tree, 'due-strip');
-      expect(strip).toBeDefined();
+      expect(findByTestId(tree, 'spent-tile')).toBeDefined();
     });
   });
 
@@ -1109,6 +959,37 @@ describe('Wave 1A — UI Foundation Primitives (design.jsonc)', () => {
       const style = StyleSheet.flatten(el.props.style) as { fontSize: number; fontVariant: string[] };
       expect(style.fontSize).toBe(44);
       expect(style.fontVariant).toEqual(['tabular-nums']);
+    });
+
+    it('supports semantic tone prop and preserves -cents testID when dimCents is true', async () => {
+      const tree = await render(
+        <ThemeProvider initialMode="dark">
+          <Money amountInSen={12345} tone="danger" dimCents testID="money-danger" />
+        </ThemeProvider>
+      );
+      const el = findByTestId(tree, 'money-danger');
+      const style = StyleSheet.flatten(el.props.style) as { color: string };
+      expect(style.color).toBe(themes.dark.danger);
+      expect(findByTestId(tree, 'money-danger-cents')).toBeDefined();
+    });
+  });
+
+  describe('Badge', () => {
+    it('renders semantic RNR variants and legacy tones cleanly across themes', async () => {
+      const tree = await render(
+        <ThemeProvider initialMode="light">
+          <Badge variant="default" label="Active" testID="badge-default" />
+          <Badge variant="destructive" label="Overdue" testID="badge-destructive" />
+          <Badge variant="warning" label="Due soon" testID="badge-warning" />
+          <Badge variant="outline" label="Optional" testID="badge-outline" />
+          <Badge tone="neutral" label="Archived" testID="badge-neutral" />
+        </ThemeProvider>
+      );
+      expect(findByTestId(tree, 'badge-default')).toBeDefined();
+      expect(findByTestId(tree, 'badge-destructive')).toBeDefined();
+      expect(findByTestId(tree, 'badge-warning')).toBeDefined();
+      expect(findByTestId(tree, 'badge-outline')).toBeDefined();
+      expect(findByTestId(tree, 'badge-neutral')).toBeDefined();
     });
   });
 });

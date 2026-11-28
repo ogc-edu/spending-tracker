@@ -1,30 +1,33 @@
 import React from 'react';
 import {
-  StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { geistWeights, useTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
 
 export interface FormGroupProps {
   children: React.ReactNode;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-export function FormGroup({ children, style, testID }: FormGroupProps) {
+export function FormGroup({ children, className, style, testID }: FormGroupProps) {
   const { colors } = useTheme();
 
   return (
     <View
       testID={testID}
+      className={cn('rounded-[14px] border border-border bg-card overflow-hidden', className)}
       style={[
-        styles.group,
         {
+          borderRadius: 14,
           backgroundColor: colors.surface,
+          borderColor: colors.separator,
         },
         style,
       ]}
@@ -42,6 +45,7 @@ export interface FormRowProps {
   onPress?: () => void;
   isLast?: boolean;
   disabled?: boolean;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -54,6 +58,7 @@ export function FormRow({
   onPress,
   isLast = false,
   disabled = false,
+  className,
   style,
   testID,
 }: FormRowProps) {
@@ -61,52 +66,52 @@ export function FormRow({
 
   const content = (
     <View
+      className={cn(
+        'min-h-[48px] px-3.5 py-2.5 flex-row items-center justify-between gap-3',
+        !isLast && 'border-b border-border',
+        className
+      )}
       style={[
-        styles.row,
+        { minHeight: 48 },
         !isLast && { borderBottomColor: colors.separator, borderBottomWidth: 1 },
         style,
       ]}
       testID={testID}
     >
-      <View style={styles.left}>
+      <View className="justify-center">
         <Text
           numberOfLines={1}
-          style={[
-            styles.label,
-            {
-              color: colors.textSecondary,
-            },
-          ]}
+          className="text-sm leading-[18px] font-sans-medium text-muted-foreground"
+          style={{
+            color: colors.textSecondary,
+            fontFamily: geistWeights.medium,
+          }}
         >
           {label}
         </Text>
         {subtitle ? (
           <Text
             numberOfLines={1}
-            style={[
-              styles.subtitle,
-              {
-                color: colors.textTertiary,
-              },
-            ]}
+            className="text-xs leading-4 font-sans text-muted-foreground/80 mt-0.5"
+            style={{ color: colors.textTertiary }}
           >
             {subtitle}
           </Text>
         ) : null}
       </View>
 
-      <View style={styles.right}>
+      <View className="flex-1 items-end justify-center">
         {right ? (
           right
         ) : typeof value === 'string' ? (
           <Text
             numberOfLines={1}
-            style={[
-              styles.value,
-              {
-                color: colors.text,
-              },
-            ]}
+            className="text-sm leading-[18px] font-sans-medium text-foreground"
+            style={{
+              color: colors.text,
+              fontFamily: geistWeights.medium,
+              fontVariant: tabularNumsVariant,
+            }}
           >
             {value}
           </Text>
@@ -132,44 +137,3 @@ export function FormRow({
 
   return content;
 }
-
-const styles = StyleSheet.create({
-  group: {
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  row: {
-    minHeight: 48,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  left: {
-    justifyContent: 'center',
-  },
-  right: {
-    flex: 1,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  label: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  subtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-    marginTop: 2,
-  },
-  value: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-});

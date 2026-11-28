@@ -1,59 +1,42 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { geistWeights, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
-/** Shown while the database initializes or recovers. */
+/**
+ * Shown while the database initializes or recovers. Rendered inside ThemeProvider but
+ * outside the `dark` class wrapper in the root layout, so colours come from theme tokens
+ * (style) and NativeWind classes only handle layout/typography.
+ */
 export function DbLoadingScreen() {
   const { colors } = useTheme();
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <View style={[styles.brandIconWrap, { backgroundColor: colors.surface }]}>
+    <View
+      className="flex-1 items-center justify-center p-6"
+      style={{ backgroundColor: colors.bg }}
+    >
+      <View
+        className="mb-4 h-16 w-16 items-center justify-center rounded-2xl"
+        style={{ backgroundColor: colors.surface }}
+      >
         <Ionicons name="wallet-outline" size={32} color={colors.accent} />
       </View>
-      <Text style={[styles.title, { color: colors.text }]}>Spending Tracker</Text>
-      <View style={styles.loadingRow}>
+      <Text
+        className="mb-5 text-[22px] leading-7 font-sans-bold tracking-tight"
+        style={{ color: colors.text }}
+      >
+        Spending Tracker
+      </Text>
+      <View className="flex-row items-center gap-2">
         <ActivityIndicator size="small" color={colors.accent} />
-        <Text style={[styles.note, { color: colors.textSecondary }]}>
+        <Text
+          className="text-sm leading-[19px] font-sans-medium"
+          style={{ color: colors.textSecondary }}
+        >
           Preparing your finances…
         </Text>
       </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  brandIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.4,
-    marginBottom: 20,
-  },
-  loadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  note: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontFamily: geistWeights.medium,
-  },
-});

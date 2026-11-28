@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Money } from '@/components/ui/Money';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, useTheme } from '@/theme';
 import { WalletCard, type WalletCardLine } from './WalletCard';
 import type { AccountCardType } from './AccountSwatch';
 
@@ -21,6 +24,7 @@ export interface WalletStackProps {
   headerTitle?: string;
   openCardId?: string | null;
   onOpenCardChange?: (id: string | null) => void;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -31,6 +35,7 @@ export function WalletStack({
   headerTitle = 'Accounts',
   openCardId: controlledOpenId,
   onOpenCardChange,
+  className,
   style,
   testID,
 }: WalletStackProps) {
@@ -49,45 +54,42 @@ export function WalletStack({
   };
 
   return (
-    <View style={[styles.container, style]} testID={testID}>
+    <View className={cn('gap-2.5', className)} style={style} testID={testID}>
       {/* Header row */}
-      <View style={styles.header}>
+      <View className="flex-row justify-between items-baseline">
         <Text
-          style={[
-            styles.headerTitle,
-            {
-              color: colors.text,
-            },
-          ]}
+          className="text-[15px] leading-5 font-sans-semibold text-foreground"
+          style={{
+            color: colors.text,
+            fontFamily: geistWeights.semiBold,
+          }}
         >
           {headerTitle}
         </Text>
         {availableAmount ? (
-          <Text
-            style={[
-              styles.availableLabel,
-              {
-                color: colors.textSecondary,
-              },
-            ]}
-          >
-            Available{' '}
+          <View className="flex-row items-baseline gap-1">
             <Text
-              style={[
-                styles.availableAmount,
-                {
-                  color: colors.text,
-                },
-              ]}
+              className="text-xs leading-4 font-sans text-muted-foreground"
+              style={{ color: colors.textSecondary }}
             >
-              {availableAmount}
+              Available
             </Text>
-          </Text>
+            <Money
+              formatted={availableAmount}
+              size="caption"
+              color={colors.text}
+              className="font-sans-semibold text-foreground"
+              style={{
+                fontFamily: geistWeights.semiBold,
+                fontWeight: '600',
+              }}
+            />
+          </View>
         ) : null}
       </View>
 
       {/* Stacked cards */}
-      <View style={styles.stackArea}>
+      <View className="flex-col">
         {cards.map((card, idx) => (
           <WalletCard
             key={card.id}
@@ -109,35 +111,3 @@ export function WalletStack({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    gap: 10,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  headerTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  availableLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-  },
-  availableAmount: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  stackArea: {
-    flexDirection: 'column',
-  },
-});

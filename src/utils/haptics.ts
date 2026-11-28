@@ -35,6 +35,11 @@ export const haptics = {
     }
   },
 
+  /** Tab switch: light selection tick */
+  tabSwitch(): void {
+    haptics.keypadPress();
+  },
+
   /** Category selection: ImpactFeedbackStyle.Light */
   categorySelect(): void {
     if (Platform.OS === 'web') return;

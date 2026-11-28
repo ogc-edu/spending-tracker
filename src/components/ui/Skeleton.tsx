@@ -7,45 +7,111 @@
  * Pure Views — no animation dependency, no shimmer; the shapes carry the
  * information ("content is coming here") which is the point.
  */
-import { StyleSheet, View } from 'react-native';
-import { colors, radius, spacing } from '@/theme';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { cn } from '@/lib/utils';
+import { radius, spacing, useTheme } from '@/theme';
 
-function Box({ style }: { style?: object }) {
-  return <View style={[styles.box, style]} />;
+function Box({
+  className,
+  style,
+}: {
+  className?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <View
+      className={cn('rounded-md bg-border opacity-55', className)}
+      style={[
+        {
+          backgroundColor: colors.separator,
+          opacity: 0.55,
+          borderRadius: radius.sm,
+        },
+        style,
+      ]}
+    />
+  );
 }
 
 export function SkeletonRow() {
   return (
-    <View style={styles.row}>
-      <Box style={styles.rowIcon} />
-      <View style={styles.rowLines}>
-        <Box style={styles.rowTitle} />
-        <Box style={styles.rowMeta} />
+    <View
+      className="flex-row items-center"
+      style={{
+        gap: spacing.md,
+        marginHorizontal: spacing.xl,
+        marginBottom: spacing.md,
+      }}
+    >
+      <Box className="w-10 h-10 rounded-full" style={{ width: 40, height: 40, borderRadius: 20 }} />
+      <View className="flex-1" style={{ gap: spacing.xs }}>
+        <Box style={{ height: 14, width: '60%' }} />
+        <Box style={{ height: 10, width: '40%' }} />
       </View>
-      <Box style={styles.rowAmount} />
+      <Box style={{ width: 72, height: 14 }} />
     </View>
   );
 }
 
 export function SkeletonCard() {
+  const { colors } = useTheme();
+
   return (
-    <View style={styles.card}>
-      <Box style={styles.cardTitle} />
-      <Box style={styles.cardLine} />
+    <View
+      className="rounded-2xl border border-border bg-card"
+      style={{
+        backgroundColor: colors.surface,
+        borderRadius: radius.lg,
+        borderWidth: 1,
+        borderColor: colors.separator,
+        padding: spacing.lg,
+        marginHorizontal: spacing.xl,
+        marginBottom: spacing.lg,
+      }}
+    >
+      <Box style={{ height: 12, width: '35%', marginBottom: spacing.md }} />
+      <Box style={{ height: 18, width: '55%' }} />
     </View>
   );
 }
 
 /** Dashboard/analytics first paint: hero block + two cards. */
 export function SkeletonHome() {
+  const { colors } = useTheme();
+
   return (
     <View>
-      <View style={styles.hero}>
-        <Box style={styles.heroBadge} />
-        <Box style={styles.heroAmount} />
-        <View style={styles.heroRow}>
-          <Box style={styles.heroPanel} />
-          <Box style={styles.heroPanel} />
+      <View
+        className="rounded-2xl bg-primary"
+        style={{
+          backgroundColor: colors.accent,
+          borderRadius: radius.xl,
+          padding: spacing.xl,
+          marginHorizontal: spacing.xl,
+          marginBottom: spacing.lg,
+        }}
+      >
+        <Box style={{ height: 12, width: 120, borderRadius: 6, marginBottom: spacing.md }} />
+        <Box style={{ height: 34, width: '65%', borderRadius: 8, marginBottom: spacing.lg }} />
+        <View className="flex-row" style={{ gap: spacing.md }}>
+          <Box
+            style={{
+              flex: 1,
+              height: 40,
+              borderRadius: radius.md,
+              backgroundColor: colors.fillStrong,
+            }}
+          />
+          <Box
+            style={{
+              flex: 1,
+              height: 40,
+              borderRadius: radius.md,
+              backgroundColor: colors.fillStrong,
+            }}
+          />
         </View>
       </View>
       <SkeletonCard />
@@ -56,62 +122,30 @@ export function SkeletonHome() {
 
 /** 2×2 stat grid placeholder (analytics). */
 export function SkeletonGrid() {
+  const { colors } = useTheme();
+
+  const cellStyle: ViewStyle = {
+    width: '48%',
+    height: 96,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.separator,
+    marginBottom: spacing.md,
+  };
+
   return (
-    <View style={styles.grid}>
-      <Box style={styles.cell} />
-      <Box style={styles.cell} />
-      <Box style={styles.cell} />
-      <Box style={styles.cell} />
+    <View
+      className="flex-row flex-wrap justify-between"
+      style={{
+        marginHorizontal: spacing.xl,
+        marginTop: spacing.lg,
+      }}
+    >
+      <Box className="bg-card border border-border opacity-100" style={[cellStyle, { opacity: 1 }]} />
+      <Box className="bg-card border border-border opacity-100" style={[cellStyle, { opacity: 1 }]} />
+      <Box className="bg-card border border-border opacity-100" style={[cellStyle, { opacity: 1 }]} />
+      <Box className="bg-card border border-border opacity-100" style={[cellStyle, { opacity: 1 }]} />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  box: {
-    backgroundColor: colors.border,
-    opacity: 0.55,
-    borderRadius: radius.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.md,
-  },
-  rowIcon: { width: 40, height: 40, borderRadius: 20 },
-  rowLines: { flex: 1, gap: spacing.xs },
-  rowTitle: { height: 14, width: '60%' },
-  rowMeta: { height: 10, width: '40%' },
-  rowAmount: { width: 72, height: 14 },
-  cardTitle: { height: 12, width: '35%', marginBottom: spacing.md },
-  cardLine: { height: 18, width: '55%' },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.lg,
-  },
-  hero: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.xl,
-    padding: spacing.xl,
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.lg,
-  },
-  heroBadge: { height: 12, width: 120, borderRadius: 6, marginBottom: spacing.md },
-  heroAmount: { height: 34, width: '65%', borderRadius: 8, marginBottom: spacing.lg },
-  heroRow: { flexDirection: 'row', gap: spacing.md },
-  heroPanel: { flex: 1, height: 40, borderRadius: radius.md, backgroundColor: colors.fillStrong },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginHorizontal: spacing.xl,
-    marginTop: spacing.lg,
-  },
-  cell: { width: '48%', height: 96, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md },
-});

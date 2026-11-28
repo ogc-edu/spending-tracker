@@ -1,10 +1,17 @@
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, shadows, tabularNumsVariant, useTheme } from '@/theme';
+
+export type ToastTone = 'default' | 'success' | 'error' | 'danger';
 
 export interface ToastProps {
   message: string;
   visible?: boolean;
+  tone?: ToastTone;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -12,6 +19,8 @@ export interface ToastProps {
 export function Toast({
   message,
   visible = true,
+  tone = 'default',
+  className,
   style,
   testID,
 }: ToastProps) {
@@ -19,56 +28,43 @@ export function Toast({
 
   if (!visible) return null;
 
-  const bgColor = colors.text;
-  const textColor = colors.onAccent;
+  const isError = tone === 'error' || tone === 'danger';
+  const iconName: keyof typeof Ionicons.glyphMap = isError
+    ? 'alert-circle'
+    : 'checkmark-circle';
+  const iconColor = isError ? colors.danger : colors.accent;
 
   return (
     <View
+      className={cn(
+        'flex-row items-center gap-2.5 self-center max-w-[92%] rounded-full bg-card border border-border-strong px-4 py-2.5',
+        className
+      )}
       style={[
-        styles.toast,
         {
-          backgroundColor: bgColor,
-          shadowColor: colors.bg,
+          borderRadius: 9999,
+          backgroundColor: colors.surface,
+          borderColor: colors.separatorStrong,
         },
+        shadows.card,
         style,
       ]}
       testID={testID}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
     >
+      <Ionicons name={iconName} size={18} color={iconColor} />
       <Text
         numberOfLines={2}
-        style={[
-          styles.text,
-          {
-            color: textColor,
-          },
-        ]}
+        className="text-sm leading-[18px] font-sans-semibold text-foreground shrink"
+        style={{
+          color: colors.text,
+          fontFamily: geistWeights.semiBold,
+          fontVariant: tabularNumsVariant,
+        }}
       >
         {message}
       </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  toast: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 9999,
-    alignSelf: 'center',
-    maxWidth: '90%',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  text: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-    textAlign: 'center',
-  },
-});

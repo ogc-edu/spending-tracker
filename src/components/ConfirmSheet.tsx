@@ -1,24 +1,18 @@
 /**
  * ConfirmSheet (plan 016; plan 018 chrome) — the SINGLE destructive-confirm
- * implementation, now composed from the shared `Sheet` (grab handle, scrim
- * token, radius) + `Button` primitives. Gates every destructive write:
- * delete expense, un-pay a commitment payment, cancel a commitment,
- * delete/archive a commitment, clear a budget.
+ * implementation, composed from the shared `Sheet` + `Button` primitives.
  *
- * Contract (unchanged):
+ * Contract:
  *  - `onConfirm` runs exactly once per visible session: while `busy` the
- *    confirm button is disabled (native) AND the handler re-checks `busy`
- *    (defense in depth), so a rapid second tap can never fire a second
- *    destructive write.
- *  - The sheet does NOT auto-close — the caller owns `visible` (it closes
- *    after the awaited write, keep it open to retry, etc.).
- *  - Buttons are ≥48pt (Button primitive) and carry roles/labels for screen
- *    readers; the sheet is accessibilityViewIsModal so focus stays inside.
+ *    confirm button is disabled (native) AND the handler re-checks `busy`.
+ *  - The sheet does NOT auto-close — the caller owns `visible`.
+ *  - Buttons are ≥48pt (`Button` primitive) with accessible roles/labels.
  */
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '@/theme';
+import { View } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
+import { geistWeights, useTheme } from '@/theme';
 import { haptics } from '@/utils/haptics';
 
 export interface ConfirmSheetProps {
@@ -44,6 +38,8 @@ export function ConfirmSheet({
   onConfirm,
   onCancel,
 }: ConfirmSheetProps) {
+  const { colors } = useTheme();
+
   return (
     <Sheet
       visible={visible}
@@ -51,13 +47,21 @@ export function ConfirmSheet({
       closeLabel="Close confirmation"
       cardTestID="confirm-sheet"
     >
-      <Text style={styles.title} testID="confirm-sheet-title">
+      <Text
+        className="text-lg font-sans-bold text-foreground mb-2 leading-6"
+        style={{ color: colors.text, fontFamily: geistWeights.bold }}
+        testID="confirm-sheet-title"
+      >
         {title}
       </Text>
-      <Text style={styles.message} testID="confirm-sheet-message">
+      <Text
+        className="text-[15px] font-sans text-muted-foreground leading-[22px] mb-6"
+        style={{ color: colors.textSecondary, fontFamily: geistWeights.regular }}
+        testID="confirm-sheet-message"
+      >
         {message}
       </Text>
-      <View style={styles.actions}>
+      <View className="flex-row gap-3">
         <Button
           label={cancelLabel}
           variant="secondary"
@@ -73,7 +77,7 @@ export function ConfirmSheet({
           busy={busy}
           disabled={busy}
           onPress={() => {
-            if (busy) return; // double-tap guard (belt + braces with disabled)
+            if (busy) return;
             haptics.deleteConfirm();
             onConfirm();
           }}
@@ -83,9 +87,3 @@ export function ConfirmSheet({
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  title: { fontSize: typography.emphasis, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
-  message: { fontSize: typography.body, color: colors.muted, lineHeight: 21, marginBottom: spacing.lg },
-  actions: { flexDirection: 'row', gap: spacing.md },
-});

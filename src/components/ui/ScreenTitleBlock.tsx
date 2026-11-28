@@ -1,12 +1,15 @@
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, useTheme } from '@/theme';
 
 export interface ScreenTitleBlockProps {
   title: string;
   caption?: string;
   right?: React.ReactNode;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -15,6 +18,7 @@ export function ScreenTitleBlock({
   title,
   caption,
   right,
+  className,
   style,
   testID,
 }: ScreenTitleBlockProps) {
@@ -23,8 +27,8 @@ export function ScreenTitleBlock({
 
   return (
     <View
+      className={cn('px-4 pb-1 flex-row items-end justify-between gap-2', className)}
       style={[
-        styles.container,
         {
           paddingTop: Math.max(insets.top, 20) + 4,
         },
@@ -32,67 +36,33 @@ export function ScreenTitleBlock({
       ]}
       testID={testID}
     >
-      <View style={styles.left}>
+      <View className="flex-1 min-w-0">
         {caption ? (
           <Text
             numberOfLines={1}
-            style={[
-              styles.caption,
-              {
-                color: colors.textSecondary,
-              },
-            ]}
+            className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
+            style={{
+              color: colors.textSecondary,
+              fontFamily: geistWeights.medium,
+            }}
           >
             {caption}
           </Text>
         ) : null}
         <Text
           numberOfLines={1}
-          style={[
-            styles.title,
-            {
-              color: colors.text,
-            },
-          ]}
+          className="text-[28px] leading-[34px] font-sans-bold tracking-tight text-foreground mt-0.5"
+          style={{
+            color: colors.text,
+            fontFamily: geistWeights.bold,
+            letterSpacing: -0.56,
+          }}
         >
           {title}
         </Text>
       </View>
 
-      {right ? <View style={styles.right}>{right}</View> : null}
+      {right ? <View className="flex-row items-center gap-1.5">{right}</View> : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  left: {
-    flex: 1,
-    minWidth: 0,
-  },
-  caption: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.56,
-    marginTop: 2,
-  },
-  right: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-});

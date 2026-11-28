@@ -1,16 +1,31 @@
-import React from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import {
   Pressable,
-  StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { geistWeights, useTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, shadows, useTheme } from '@/theme';
+import { haptics } from '@/utils/haptics';
 import { Glyph, type GlyphName } from './Glyph';
+
+/** Height of the bar's content row (excluding the bottom safe-area padding). */
+export const TAB_BAR_CONTENT_HEIGHT = 64;
+
+/** Total rendered bar height for a given bottom safe-area inset. */
+export function tabBarHeight(insetBottom: number): number {
+  return TAB_BAR_CONTENT_HEIGHT + Math.max(insetBottom, 8);
+}
+
+/**
+ * Lets the mounted TabBar report its height (0 when unmounted/hidden) so
+ * overlays such as the toast can sit just above it.
+ */
+export const TabBarHeightSetterContext = createContext<((h: number) => void) | null>(null);
 
 export interface TabItem {
   route: string;
@@ -29,6 +44,7 @@ export interface TabBarProps {
   currentRoute?: string;
   onNavigate: (route: string) => void;
   onActionPress: () => void;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -37,11 +53,20 @@ export function TabBar({
   currentRoute = 'index',
   onNavigate,
   onActionPress,
+  className,
   style,
   testID,
 }: TabBarProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
+
+  const barHeight = tabBarHeight(insets.bottom);
+  const reportHeight = useContext(TabBarHeightSetterContext);
+  useEffect(() => {
+    if (!reportHeight) return;
+    reportHeight(barHeight);
+    return () => reportHeight(0);
+  }, [reportHeight, barHeight]);
 
   const isTabActive = (route: string) => {
     if (!currentRoute) return false;
@@ -50,29 +75,46 @@ export function TabBar({
 
   const renderTab = (item: TabItem) => {
     const active = isTabActive(item.route);
-    const color = active ? colors.text : colors.textTertiary;
+    const color = active ? colors.accent : colors.textTertiary;
 
     return (
       <Pressable
         key={item.route}
-        onPress={() => onNavigate(item.route)}
+        onPress={() => {
+          if (!active) haptics.tabSwitch();
+          onNavigate(item.route);
+        }}
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
         accessibilityLabel={item.label}
         testID={testID ? `${testID}-tab-${item.route}` : undefined}
-        style={styles.tabButton}
+        className="flex-1 min-h-[44px] h-full items-center justify-center gap-0.5"
       >
-        <Glyph name={item.glyph} size={22} color={color} strokeWidth={1.8} />
+        <View
+          className={cn(
+            'px-3.5 py-1 rounded-full overflow-hidden items-center justify-center',
+            active && 'bg-primary/15'
+          )}
+          style={{ borderRadius: 999 }}
+        >
+          <Glyph
+            name={item.glyph}
+            size={20}
+            color={color}
+            strokeWidth={active ? 2.1 : 1.8}
+          />
+        </View>
         <Text
           numberOfLines={1}
-          style={[
-            styles.tabLabel,
-            {
-              color,
-              fontFamily: active ? geistWeights.semiBold : geistWeights.medium,
-              fontWeight: active ? '600' : '500',
-            },
-          ]}
+          className={cn(
+            'text-[11px] leading-[13px] text-center',
+            active ? 'font-sans-semibold text-primary' : 'font-sans-medium text-muted-foreground'
+          )}
+          style={{
+            color,
+            fontFamily: active ? geistWeights.semiBold : geistWeights.medium,
+            fontWeight: active ? '600' : '500',
+          }}
         >
           {item.label}
         </Text>
@@ -83,13 +125,13 @@ export function TabBar({
   return (
     <View
       accessibilityRole="tablist"
+      className={cn('border-t border-border flex-row items-center', className)}
       style={[
-        styles.bar,
         {
           backgroundColor: colors.tabbar,
           borderTopColor: colors.separator,
           paddingBottom: Math.max(insets.bottom, 8),
-          height: 64 + Math.max(insets.bottom, 8),
+          height: barHeight,
         },
         style,
       ]}
@@ -102,18 +144,25 @@ export function TabBar({
       {renderTab(TAB_ITEMS[1])}
 
       {/* 3. Center Action Button (+) */}
-      <View style={styles.actionColumn}>
+      <View className="flex-1 items-center justify-center">
         <TouchableOpacity
           onPress={onActionPress}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Add expense"
           testID={testID ? `${testID}-action-plus` : undefined}
+          className="items-center justify-center rounded-full border border-primary/40"
           style={[
-            styles.actionButton,
             {
+              width: 48,
+              height: 48,
+              minWidth: 44,
+              minHeight: 44,
+              borderRadius: 24,
               backgroundColor: colors.accent,
+              borderColor: scheme === 'dark' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(4, 120, 87, 0.2)',
             },
+            shadows.fab,
           ]}
         >
           <Glyph name="plus" size={24} color={colors.onAccent} strokeWidth={2.2} />
@@ -128,39 +177,3 @@ export function TabBar({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  bar: {
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  tabButton: {
-    flex: 1,
-    minHeight: 44,
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  tabLabel: {
-    fontSize: 11,
-    lineHeight: 13,
-    textAlign: 'center',
-  },
-  actionColumn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-});

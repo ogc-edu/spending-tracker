@@ -1,13 +1,13 @@
 import React from 'react';
 import {
-  StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { geistWeights, useTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
 import { Glyph } from './Glyph';
 
 export interface SettingsGroupProps {
@@ -15,6 +15,7 @@ export interface SettingsGroupProps {
   headerRight?: React.ReactNode;
   footnote?: string;
   children: React.ReactNode;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -24,23 +25,23 @@ export function SettingsGroup({
   headerRight,
   footnote,
   children,
+  className,
   style,
   testID,
 }: SettingsGroupProps) {
   const { colors } = useTheme();
 
   return (
-    <View style={[styles.container, style]} testID={testID}>
+    <View className={cn('gap-2', className)} style={style} testID={testID}>
       {title || headerRight ? (
-        <View style={styles.header}>
+        <View className="mx-1 flex-row justify-between items-baseline">
           {title ? (
             <Text
-              style={[
-                styles.headerTitle,
-                {
-                  color: colors.textSecondary,
-                },
-              ]}
+              className="text-xs leading-4 font-sans-semibold tracking-wider text-muted-foreground uppercase"
+              style={{
+                color: colors.textSecondary,
+                fontFamily: geistWeights.semiBold,
+              }}
             >
               {title.toUpperCase()}
             </Text>
@@ -50,24 +51,19 @@ export function SettingsGroup({
       ) : null}
 
       <View
-        style={[
-          styles.group,
-          {
-            backgroundColor: colors.surface,
-          },
-        ]}
+        className="rounded-2xl border border-border bg-card overflow-hidden"
+        style={{
+          backgroundColor: colors.surface,
+          borderColor: colors.separator,
+        }}
       >
         {children}
       </View>
 
       {footnote ? (
         <Text
-          style={[
-            styles.footnote,
-            {
-              color: colors.textTertiary,
-            },
-          ]}
+          className="mx-1 text-xs leading-4 font-sans text-muted-foreground"
+          style={{ color: colors.textTertiary }}
         >
           {footnote}
         </Text>
@@ -86,6 +82,7 @@ export interface SettingsRowProps {
   minHeight?: number;
   isLast?: boolean;
   onPress?: () => void;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -100,62 +97,64 @@ export function SettingsRow({
   minHeight = 48,
   isLast = false,
   onPress,
+  className,
   style,
   testID,
 }: SettingsRowProps) {
   const { colors } = useTheme();
-
   const textColor = destructive ? colors.danger : colors.text;
 
   const content = (
     <View
+      className={cn(
+        'px-4 py-2.5 flex-row items-center gap-3',
+        !isLast && 'border-b border-border',
+        className
+      )}
       style={[
-        styles.row,
         { minHeight },
         !isLast && { borderBottomColor: colors.separator, borderBottomWidth: 1 },
         style,
       ]}
       testID={testID}
     >
-      {left ? <View style={styles.leftIcon}>{left}</View> : null}
+      {left ? <View className="justify-center items-center">{left}</View> : null}
 
-      <View style={styles.middle}>
+      <View className="flex-1 min-w-0 justify-center">
         <Text
           numberOfLines={1}
-          style={[
-            styles.label,
-            {
-              color: textColor,
-            },
-          ]}
+          className={cn(
+            'text-[15px] leading-5 font-sans-medium',
+            destructive ? 'text-destructive' : 'text-foreground'
+          )}
+          style={{
+            color: textColor,
+            fontFamily: geistWeights.medium,
+          }}
         >
           {label}
         </Text>
         {sublabel ? (
           <Text
             numberOfLines={1}
-            style={[
-              styles.sublabel,
-              {
-                color: colors.textTertiary,
-              },
-            ]}
+            className="text-xs leading-4 font-sans text-muted-foreground mt-0.5"
+            style={{ color: colors.textTertiary }}
           >
             {sublabel}
           </Text>
         ) : null}
       </View>
 
-      <View style={styles.right}>
+      <View className="flex-row items-center gap-1.5">
         {typeof value === 'string' ? (
           <Text
             numberOfLines={1}
-            style={[
-              styles.value,
-              {
-                color: colors.textSecondary,
-              },
-            ]}
+            className="text-sm leading-[18px] font-sans-medium text-muted-foreground"
+            style={{
+              color: colors.textSecondary,
+              fontFamily: geistWeights.medium,
+              fontVariant: tabularNumsVariant,
+            }}
           >
             {value}
           </Text>
@@ -183,70 +182,3 @@ export function SettingsRow({
 
   return content;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    gap: 8,
-  },
-  header: {
-    marginHorizontal: 4,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  headerTitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    letterSpacing: 0.5,
-  },
-  group: {
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  footnote: {
-    marginHorizontal: 4,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-  },
-  row: {
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  leftIcon: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  middle: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'center',
-  },
-  right: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  label: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  sublabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-    marginTop: 2,
-  },
-  value: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-});

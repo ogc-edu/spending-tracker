@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Text, TextClassContext } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { colors } from '@/theme';
+import { useTheme, type ThemeScheme, type ThemeTokens } from '@/theme';
 
 const buttonVariants = cva(
   cn(
@@ -26,8 +26,8 @@ const buttonVariants = cva(
         primary: 'bg-primary active:opacity-90',
         destructive: 'bg-destructive active:opacity-90',
         danger: 'bg-destructive active:opacity-90',
-        outline: 'border-border bg-background active:bg-accent',
-        secondary: 'border-border bg-secondary active:opacity-80 border',
+        outline: 'border border-border bg-card active:bg-accent',
+        secondary: 'border border-border bg-secondary active:opacity-80',
         ghost: 'bg-transparent active:bg-accent',
         link: 'bg-transparent',
       },
@@ -47,7 +47,7 @@ const buttonVariants = cva(
 
 const buttonTextVariants = cva(
   cn(
-    'text-sm font-semibold',
+    'text-sm font-sans-semibold',
     Platform.select({ web: 'pointer-events-none transition-colors' })
   ),
   {
@@ -60,12 +60,12 @@ const buttonTextVariants = cva(
         outline: 'text-foreground',
         secondary: 'text-secondary-foreground',
         ghost: 'text-foreground',
-        link: 'text-primary underline',
+        link: 'text-primary',
       },
       size: {
-        default: 'text-base font-semibold',
-        sm: 'text-sm font-medium',
-        lg: 'text-lg font-bold',
+        default: 'text-base font-sans-semibold',
+        sm: 'text-sm font-sans-semibold',
+        lg: 'text-[16px] font-sans-bold',
         icon: '',
       },
     },
@@ -89,6 +89,29 @@ export interface ButtonProps
   style?: StyleProp<ViewStyle>;
 }
 
+function resolveForegroundColor(
+  variant: ButtonVariant,
+  colors: ThemeTokens,
+  scheme: ThemeScheme
+): string {
+  switch (variant) {
+    case 'destructive':
+    case 'danger':
+      // onAccent: near-black on dark's light rose, white on light's deep rose
+      return colors.onAccent;
+    case 'secondary':
+    case 'outline':
+    case 'ghost':
+      return colors.text;
+    case 'link':
+      return colors.link;
+    case 'default':
+    case 'primary':
+    default:
+      return colors.onAccent;
+  }
+}
+
 function Button({
   className,
   variant = 'default',
@@ -103,11 +126,12 @@ function Button({
   testID,
   ...props
 }: ButtonProps) {
+  const { colors, scheme } = useTheme();
   const inactive = disabled || busy;
 
   const textColorClass = buttonTextVariants({ variant, size });
-  const isDarkBg = variant === 'default' || variant === 'primary' || variant === 'destructive' || variant === 'danger';
-  const spinnerColor = isDarkBg ? colors.onAccent : colors.text;
+  const fgColor = resolveForegroundColor(variant, colors, scheme);
+  const minHeight = size === 'sm' || size === 'icon' ? 44 : size === 'lg' ? 52 : 48;
 
   return (
     <TextClassContext.Provider value={textColorClass}>
@@ -124,7 +148,8 @@ function Button({
         )}
         activeOpacity={0.85}
         style={[
-          { minHeight: 48 },
+          { minHeight },
+          size === 'icon' ? { minWidth: 44 } : undefined,
           flex ? { flex: 1 } : undefined,
           inactive ? { opacity: 0.55 } : undefined,
           style,
@@ -134,19 +159,11 @@ function Button({
         {...props}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={spinnerColor} />
+          <ActivityIndicator size="small" color={fgColor} />
         ) : label !== undefined ? (
           <>
-            {icon ? (
-              <Ionicons
-                name={icon}
-                size={18}
-                color={isDarkBg ? colors.onAccent : colors.text}
-              />
-            ) : null}
-            <Text className={cn(textColorClass, 'text-center')}>
-              {label}
-            </Text>
+            {icon ? <Ionicons name={icon} size={18} color={fgColor} /> : null}
+            <Text className={cn(textColorClass, 'text-center')}>{label}</Text>
           </>
         ) : (
           children

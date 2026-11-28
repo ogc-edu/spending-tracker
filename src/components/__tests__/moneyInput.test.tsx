@@ -10,10 +10,8 @@
  * the digit buffer and assert on the display.
  */
 import { describe, expect, it, jest } from '@jest/globals';
-import { StyleSheet } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { MoneyInput } from '../MoneyInput';
-import { colors } from '@/theme';
 
 /** The rendered TextInput (the innermost node carrying the testID — the outer
  *  matches are the MoneyInput element and the TextInput composite). */
@@ -132,8 +130,8 @@ describe('MoneyInput — digits fill in from the sen place', () => {
     // The raw keystroke "07" never reaches the screen — RM0.007 is unrenderable.
     expect(field.buffer()).toBe('7');
     expect(field.display()).toBe('RM0.07');
-    expect(inputOf(field.tree).props.style).toEqual(
-      expect.objectContaining({ color: 'transparent', opacity: 0 }),
+    expect(inputOf(field.tree).props.className).toEqual(
+      expect.stringMatching(/text-transparent.*opacity-0|opacity-0.*text-transparent/),
     );
   });
 
@@ -185,11 +183,13 @@ describe('MoneyInput — no malformed input is reachable', () => {
 });
 
 describe('MoneyInput — typing affordances', () => {
-  /** Flattened style of the formatted amount Text. */
-  const displayStyle = (tree: ReactTestRenderer): { color?: string } =>
-    StyleSheet.flatten(
-      tree.root.findAll((n) => n.props?.testID === 'amount-display')[0].props.style,
-    ) as { color?: string };
+  /** Semantic colour class of the formatted amount Text. */
+  const displayTone = (tree: ReactTestRenderer): 'muted' | 'text' =>
+    (tree.root.findAll((n) => n.props?.testID === 'amount-display')[0].props.className as string).includes(
+      'text-muted-foreground',
+    )
+      ? 'muted'
+      : 'text';
 
   const caretCount = (tree: ReactTestRenderer): number =>
     tree.root.findAll((n) => n.props?.testID === 'amount-caret').length;
@@ -204,14 +204,14 @@ describe('MoneyInput — typing affordances', () => {
 
   it('renders RM0.00 muted until a digit is entered', async () => {
     const field = renderField();
-    expect(displayStyle(field.tree).color).toBe(colors.muted);
+    expect(displayTone(field.tree)).toBe('muted');
 
     await field.type(press(field, '7'));
-    expect(displayStyle(field.tree).color).toBe(colors.text);
+    expect(displayTone(field.tree)).toBe('text');
 
     // Clearing it back to zero returns to the placeholder look.
     await field.type(backspace(field));
-    expect(displayStyle(field.tree).color).toBe(colors.muted);
+    expect(displayTone(field.tree)).toBe('muted');
   });
 
   it('shows a caret only while the field has focus', async () => {

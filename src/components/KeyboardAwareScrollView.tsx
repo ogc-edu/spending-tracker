@@ -24,7 +24,6 @@ import { createContext, useCallback, useContext, useRef } from 'react';
 import {
   Platform,
   ScrollView,
-  StyleSheet,
   TextInput,
   View,
   useWindowDimensions,
@@ -34,7 +33,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { colors, spacing } from '@/theme';
+import { cn } from '@/lib/utils';
+import { spacing, useTheme } from '@/theme';
 import { measureFrame, useKeyboardInset } from './keyboardInset';
 
 // The shared geometry lives in ./keyboardInset; re-exported here because this
@@ -111,6 +111,7 @@ export function KeyboardAwareScrollView({
   refreshControl,
   testID,
 }: KeyboardAwareScrollViewProps) {
+  const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const containerRef = useRef<View>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -153,10 +154,16 @@ export function KeyboardAwareScrollView({
 
   return (
     <FocusContext.Provider value={revealFocusedInput}>
-      <View ref={containerRef} style={[styles.container, style]} collapsable={false}>
+      <View
+        ref={containerRef}
+        className={cn('flex-1 bg-background', className)}
+        style={[{ flex: 1, backgroundColor: colors.bg }, style]}
+        collapsable={false}
+      >
         <ScrollView
           ref={scrollRef}
-          style={styles.container}
+          className="flex-1 bg-transparent"
+          style={{ flex: 1, backgroundColor: 'transparent' }}
           contentContainerStyle={[contentContainerStyle, inset > 0 && { paddingBottom: inset + GAP }]}
           onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
             offsetRef.current = event.nativeEvent.contentOffset.y;
@@ -174,7 +181,3 @@ export function KeyboardAwareScrollView({
     </FocusContext.Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-});

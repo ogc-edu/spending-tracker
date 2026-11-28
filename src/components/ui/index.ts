@@ -1,9 +1,13 @@
 // Wave 1A New UI Primitives (design.jsonc)
 export { Glyph, type GlyphName, type GlyphProps } from './Glyph';
-export { IconButton, type IconButtonProps, type IconButtonTone } from './IconButton';
-export { PrimaryButton, type PrimaryButtonProps } from './PrimaryButton';
-export { TextLinkButton, type TextLinkButtonProps } from './TextLinkButton';
+export {
+  IconButton,
+  type IconButtonProps,
+  type IconButtonTone,
+  type IconButtonVariant,
+} from './IconButton';
 export { Chip, type ChipProps } from './Chip';
+export { CategoryChip, type CategoryChipProps } from './CategoryChip';
 export { FilterPill, type FilterPillProps } from './FilterPill';
 export {
   SegmentedControl,
@@ -18,7 +22,6 @@ export {
   type AccountCardType,
 } from './AccountSwatch';
 export { OptionTile, type OptionTileProps } from './OptionTile';
-export { Surface, type SurfaceProps } from './Surface';
 export {
   FormGroup,
   type FormGroupProps,
@@ -53,29 +56,29 @@ export {
   type WalletCardData,
 } from './WalletStack';
 export {
-  CreditAccountCard,
-  type CreditAccountCardProps,
+  CommitmentPassCard,
+  type CommitmentPassCardProps,
+  type AccountPassProps,
+  type CommitmentItemPassProps,
   type CreditBillItem,
-} from './CreditAccountCard';
+} from './CommitmentPassCard';
 export { TabBar, type TabBarProps, type TabItem, TAB_ITEMS } from './TabBar';
 export {
   ScreenTitleBlock,
   type ScreenTitleBlockProps,
 } from './ScreenTitleBlock';
-export {
-  SummaryStrip,
-  type SummaryStripProps,
-  type SummaryStripHomeProps,
-  type SummaryStripDueProps,
-} from './SummaryStrip';
-export { Money, type MoneyProps, type MoneySize } from './Money';
+export { MetricBentoCard, type MetricBentoCardProps } from './MetricBentoCard';
+export { Money, type MoneyProps, type MoneySize, type MoneyTone } from './Money';
 
-// Legacy UI Component Primitives (preserved for existing screen compatibility)
-export { MoneyDisplay, type MoneyDisplayProps, type MoneyDisplaySize } from './MoneyDisplay';
-export { StatusPill, type StatusPillProps, type StatusVariant } from './StatusPill';
-export { TouchTarget, type TouchTargetProps } from './TouchTarget';
 export { Avatar, AvatarFallback, AvatarImage } from './avatar';
-export { Badge, type BadgeTone } from './Badge';
+export {
+  Badge,
+  badgeTextVariants,
+  badgeVariants,
+  type BadgeProps,
+  type BadgeTone,
+  type BadgeVariant,
+} from './Badge';
 export {
   Button,
   buttonTextVariants,
@@ -98,7 +101,6 @@ export {
 export { Icon } from './icon';
 export { InlineError } from './InlineError';
 export { Input } from './input';
-export { List, ListRow, RowIcon, SectionLabel, type ListRowProps } from './List';
 export { SectionHeader } from './SectionHeader';
 export {
   SkeletonCard,
@@ -107,3 +109,4 @@ export {
   SkeletonRow,
 } from './Skeleton';
 export { Text, TextClassContext } from './text';
+export { SpendingChartCard, type SpendingChartCardProps } from './SpendingChartCard';

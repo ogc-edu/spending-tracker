@@ -1,25 +1,21 @@
 /**
  * ToastProvider (plan 016 / ARCH §11 "Write failures → user-visible toast")
- * — the ONE transient error surface for write failures (delete/save/etc.).
- * Properties (plan §Decisions): transient ≈2.5 s, non-modal (pointerEvents
- * none — never blocks a tap), one at a time (a new show replaces the
- * current toast and resets the timer).
- *
- * AI errors explicitly do NOT go here — they stay inline in their cards
- * (013/014/015); only application write failures toast.
- *
- * Safe-area-aware: floats above the bottom inset (notch / home indicator).
+ * — the ONE transient error/feedback surface for writes.
+ * Properties: transient ≈2.5 s, non-modal (pointerEvents="none"), one at a time,
+ * anchored `barHeight + 12` when the TabBar is mounted (it reports its own
+ * height, which already includes the bottom inset), else `insets.bottom + 12`.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text } from 'react-native';
+import { Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, typography } from '@/theme';
+import { Toast, type ToastTone } from '@/components/ui/Toast';
+import { TabBarHeightSetterContext } from '@/components/ui/TabBar';
 
 export const TOAST_DURATION_MS = 2500;
 
 export interface ToastApi {
   /** Show a transient toast, replacing any visible one. */
-  show(message: string): void;
+  show(message: string, tone?: ToastTone): void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -28,10 +24,21 @@ const ToastContext = createContext<ToastApi | null>(null);
 interface ToastState {
   id: number;
   message: string;
+  tone: ToastTone;
+}
+
+function inferTone(message: string, explicitTone?: ToastTone): ToastTone {
+  if (explicitTone) return explicitTone;
+  const lower = message.trim().toLowerCase();
+  if (lower.startsWith('could not') || lower.startsWith('failed') || lower.startsWith('error')) {
+    return 'error';
+  }
+  return 'default';
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  const [tabBarH, setTabBarH] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idRef = useRef(0);
@@ -39,9 +46,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   // react-compiler refs rule forbids reading useRef().current during render).
   const [opacity] = useState(() => new Animated.Value(0));
 
-  const show = useCallback((message: string) => {
+  const show = useCallback((message: string, tone?: ToastTone) => {
     idRef.current += 1;
-    setToast({ id: idRef.current, message });
+    setToast({ id: idRef.current, message, tone: inferTone(message, tone) });
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setToast(null), TOAST_DURATION_MS);
   }, []);
@@ -56,22 +63,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   // Clear the pending dismissal timer when the provider unmounts.
   useEffect(() => {
-    const timer = timerRef.current;
     return () => {
-      if (timer) clearTimeout(timer);
+      if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
 
   return (
     <ToastContext.Provider value={{ show }}>
-      {children}
+      <TabBarHeightSetterContext.Provider value={setTabBarH}>{children}</TabBarHeightSetterContext.Provider>
       {toast ? (
         <Animated.View
           pointerEvents="none"
-          style={[styles.toast, { bottom: insets.bottom + spacing.lg, opacity }]}
+          className="absolute left-4 right-4 items-center z-50"
+          style={{ bottom: (tabBarH > 0 ? tabBarH : insets.bottom) + 12, opacity }}
           testID="toast-message"
         >
-          <Text style={styles.text}>{toast.message}</Text>
+          <Toast message={toast.message} tone={toast.tone} />
         </Animated.View>
       ) : null}
     </ToastContext.Provider>
@@ -83,18 +90,3 @@ export function useToast(): ToastApi {
   if (!api) throw new Error('useToast must be used within a ToastProvider');
   return api;
 }
-
-const styles = StyleSheet.create({
-  toast: {
-    position: 'absolute',
-    left: spacing.xl,
-    right: spacing.xl,
-    maxWidth: 420,
-    alignSelf: 'center',
-    backgroundColor: colors.text,
-    borderRadius: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  text: { color: colors.surface, fontSize: typography.body, fontWeight: '600', textAlign: 'center' },
-});

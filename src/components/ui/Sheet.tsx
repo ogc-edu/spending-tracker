@@ -2,13 +2,13 @@ import React, { useRef } from 'react';
 import {
   Modal,
   Pressable,
-  StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { MIN_TOUCH_TARGET, geistWeights, useTheme } from '@/theme';
 import { useKeyboardInset } from '../keyboardInset';
 
@@ -22,6 +22,7 @@ export interface SheetProps {
   closeButtonTestID?: string;
   children: React.ReactNode;
   cardTestID?: string;
+  className?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -35,6 +36,7 @@ export function Sheet({
   closeButtonTestID,
   children,
   cardTestID,
+  className,
   style,
 }: SheetProps) {
   const { colors } = useTheme();
@@ -48,55 +50,55 @@ export function Sheet({
       visible
       transparent
       animationType="slide"
+      statusBarTranslucent
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
       <View
         ref={overlayRef}
         collapsable={false}
-        style={[
-          styles.overlay,
-          {
-            backgroundColor: colors.scrim,
-            paddingBottom: keyboardInset,
-          },
-        ]}
+        className="flex-1 justify-end"
+        style={{
+          backgroundColor: colors.scrim,
+          paddingBottom: keyboardInset,
+        }}
       >
         <Pressable
-          style={styles.scrim}
+          className="absolute inset-0"
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={closeLabel}
         />
         <View
+          className={cn(
+            'bg-popover border-t border-border-strong rounded-t-3xl px-5 pt-2.5 pb-8',
+            className
+          )}
           style={[
-            styles.card,
             {
               backgroundColor: colors.sheet,
+              borderColor: colors.separatorStrong,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
             },
             style,
           ]}
           testID={cardTestID}
         >
           <View
-            style={[
-              styles.handle,
-              {
-                backgroundColor: colors.handle,
-              },
-            ]}
+            className="self-center w-10 h-1 rounded-full mb-4 bg-muted-foreground/30"
+            style={{ backgroundColor: colors.handle }}
             accessibilityElementsHidden
             importantForAccessibility="no"
           />
           {title ? (
-            <View style={styles.titleRow}>
+            <View className="flex-row items-center justify-between mb-4 gap-3">
               <Text
-                style={[
-                  styles.title,
-                  {
-                    color: colors.text,
-                  },
-                ]}
+                className="text-[17px] leading-[22px] font-sans-semibold text-foreground flex-1"
+                style={{
+                  color: colors.text,
+                  fontFamily: geistWeights.semiBold,
+                }}
                 testID={titleTestID}
               >
                 {title}
@@ -104,12 +106,18 @@ export function Sheet({
               {showClose ? (
                 <Pressable
                   onPress={onClose}
-                  style={styles.closeButton}
+                  className="w-11 h-11 rounded-full items-center justify-center bg-secondary/80 border border-border -mr-1.5"
+                  style={{
+                    width: MIN_TOUCH_TARGET,
+                    height: MIN_TOUCH_TARGET,
+                    minWidth: MIN_TOUCH_TARGET,
+                    minHeight: MIN_TOUCH_TARGET,
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={closeLabel}
                   testID={closeButtonTestID}
                 >
-                  <Ionicons name="close" size={22} color={colors.textSecondary} />
+                  <Ionicons name="close" size={20} color={colors.textSecondary} />
                 </Pressable>
               ) : null}
             </View>
@@ -120,51 +128,3 @@ export function Sheet({
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  scrim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  card: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 28,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    marginBottom: 16,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    flexShrink: 1,
-  },
-  closeButton: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -8,
-  },
-});

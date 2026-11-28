@@ -1,12 +1,12 @@
 import React from 'react';
 import {
   Pressable,
-  StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, useTheme } from '@/theme';
 
 export interface SegmentOption {
@@ -19,6 +19,7 @@ export interface SegmentedControlProps {
   value: string;
   onChange: (value: string) => void;
   accessibilityLabel?: string;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -28,6 +29,7 @@ export function SegmentedControl({
   value,
   onChange,
   accessibilityLabel = 'Segmented Control',
+  className,
   style,
   testID,
 }: SegmentedControlProps) {
@@ -38,10 +40,17 @@ export function SegmentedControl({
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
       testID={testID}
+      className={cn(
+        'flex-row items-center rounded-xl border border-border bg-secondary p-1',
+        className
+      )}
       style={[
-        styles.track,
         {
           backgroundColor: colors.segmentTrack,
+          borderColor: colors.separator,
+          borderWidth: 1,
+          borderRadius: 12,
+          padding: 4,
         },
         style,
       ]}
@@ -56,22 +65,31 @@ export function SegmentedControl({
             accessibilityState={{ checked: isSelected, selected: isSelected }}
             accessibilityLabel={option.label}
             testID={testID ? `${testID}-${option.value}` : undefined}
-            style={[
-              styles.segment,
-              {
-                backgroundColor: isSelected ? colors.segmentThumb : 'transparent',
-              },
-            ]}
+            className={cn(
+              'flex-1 min-h-[44px] items-center justify-center rounded-lg border px-2',
+              isSelected
+                ? 'bg-card border-border-strong'
+                : 'bg-transparent border-transparent'
+            )}
+            style={{
+              minHeight: 44,
+              borderRadius: 8,
+              borderWidth: 1,
+              backgroundColor: isSelected ? colors.segmentThumb : 'transparent',
+              borderColor: isSelected ? colors.separatorStrong : 'transparent',
+            }}
           >
             <Text
               numberOfLines={1}
-              style={[
-                styles.label,
-                {
-                  color: isSelected ? colors.text : colors.textSecondary,
-                  fontFamily: geistWeights.semiBold,
-                },
-              ]}
+              className={cn(
+                'text-sm leading-[19px] font-sans-semibold text-center',
+                isSelected ? 'text-foreground' : 'text-muted-foreground'
+              )}
+              style={{
+                color: isSelected ? colors.text : colors.textSecondary,
+                fontFamily: geistWeights.semiBold,
+                fontWeight: '600',
+              }}
             >
               {option.label}
             </Text>
@@ -81,25 +99,3 @@ export function SegmentedControl({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  track: {
-    padding: 2,
-    borderRadius: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  segment: {
-    flex: 1,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  label: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-});

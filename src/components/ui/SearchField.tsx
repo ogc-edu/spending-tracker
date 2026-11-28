@@ -1,11 +1,13 @@
 import React from 'react';
 import {
-  StyleSheet,
   TextInput,
+  TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { cn } from '@/lib/utils';
 import { geistWeights, useTheme } from '@/theme';
 import { Glyph } from './Glyph';
 
@@ -14,6 +16,7 @@ export interface SearchFieldProps {
   onChangeText: (text: string) => void;
   placeholder?: string;
   accessibilityLabel?: string;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -23,6 +26,7 @@ export function SearchField({
   onChangeText,
   placeholder = 'Search',
   accessibilityLabel = 'Search',
+  className,
   style,
   testID,
 }: SearchFieldProps) {
@@ -30,11 +34,17 @@ export function SearchField({
 
   return (
     <View
-      hitSlop={{ top: 2, bottom: 2, left: 0, right: 0 }}
+      className={cn(
+        'min-h-[44px] flex-row items-center gap-2 rounded-xl border border-border bg-secondary pl-3 pr-1',
+        className
+      )}
       style={[
-        styles.container,
         {
+          minHeight: 44,
+          borderRadius: 12,
+          borderWidth: 1,
           backgroundColor: colors.fill,
+          borderColor: colors.separator,
         },
         style,
       ]}
@@ -47,33 +57,25 @@ export function SearchField({
         placeholder={placeholder}
         placeholderTextColor={colors.textTertiary}
         accessibilityLabel={accessibilityLabel}
-        style={[
-          styles.input,
-          {
-            color: colors.text,
-          },
-        ]}
+        className="flex-1 min-w-0 min-h-[44px] py-2 text-sm font-sans-medium text-foreground"
+        style={{
+          color: colors.text,
+          fontFamily: geistWeights.medium,
+        }}
       />
+      {value.length > 0 ? (
+        <TouchableOpacity
+          onPress={() => onChangeText('')}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          testID={testID ? `${testID}-clear` : undefined}
+          activeOpacity={0.7}
+          className="min-w-[44px] min-h-[44px] items-center justify-center rounded-lg"
+          style={{ minWidth: 44, minHeight: 44 }}
+        >
+          <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    height: 40,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    padding: 0,
-    margin: 0,
-    fontSize: 14,
-    lineHeight: 18,
-    fontFamily: geistWeights.medium,
-  },
-});

@@ -1,12 +1,13 @@
 import React, { useMemo } from 'react';
 import {
   Pressable,
-  StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { formatSen } from '@/utils/money';
 import { geistWeights, useTheme } from '@/theme';
 
 export interface BarChartItem {
@@ -20,15 +21,20 @@ export interface BarChartProps {
   selectedIndex?: number;
   onSelectBar?: (index: number) => void;
   gap?: number;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
+
+const CHART_HEIGHT = 168;
+const GRID_Y_POSITIONS = [42, 84, 126] as const;
 
 export function BarChart({
   bars,
   selectedIndex,
   onSelectBar,
   gap = 6,
+  className,
   style,
   testID,
 }: BarChartProps) {
@@ -53,72 +59,109 @@ export function BarChart({
     return max > 0 ? max : 1;
   }, [bars]);
 
+  // Pill-top bars: radius larger than half the bar width is clamped by RN.
+  const topRadius = 999;
+
   return (
-    <View style={[styles.container, style]} testID={testID}>
-      {/* Bars row */}
+    <View className={cn('w-full', className)} style={style} testID={testID}>
+      {/* Plot area with dashed gridlines + bars */}
       <View
         accessibilityRole="summary"
         accessibilityLabel="Spending chart"
-        style={[
-          styles.barsArea,
-          {
-            gap,
-            borderBottomColor: colors.separatorStrong,
-          },
-        ]}
+        className="relative w-full border-b border-border-strong"
+        style={{
+          height: CHART_HEIGHT,
+          borderBottomColor: colors.separatorStrong,
+          borderBottomWidth: 1,
+        }}
       >
-        {bars.map((bar, index) => {
-          const isSelected = index === activeIndex;
-          const isHighest = index === maxIndex;
+        <View className="absolute inset-0" pointerEvents="none">
+          {GRID_Y_POSITIONS.map((y) => (
+            <View
+              key={y}
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                top: y,
+                height: 1,
+                borderTopWidth: 1,
+                borderStyle: 'dashed',
+                borderTopColor: colors.separator,
+              }}
+            />
+          ))}
+        </View>
 
-          const barColor = isSelected
-            ? colors.chartActive
-            : isHighest
-              ? colors.chartMax
-              : colors.chartIdle;
+        <View
+          className="flex-1 h-full flex-row items-end"
+          style={{ gap }}
+        >
+          {bars.map((bar, index) => {
+            const isSelected = index === activeIndex;
+            const isHighest = index === maxIndex && bar.valueSen > 0;
+            const isZero = bar.valueSen <= 0;
 
-          const pct = Math.max(2, (bar.valueSen / maxValue) * 100);
-          const a11y = bar.a11yLabel ?? `${bar.label}, RM${(bar.valueSen / 100).toFixed(2)}`;
+            const barColor = isZero
+              ? isSelected
+                ? colors.chartActive
+                : colors.separatorStrong
+              : isSelected
+                ? colors.chartActive
+                : isHighest
+                  ? colors.chartMax
+                  : colors.chartIdle;
 
-          return (
-            <Pressable
-              key={`bar-${index}-${bar.label}`}
-              onPress={() => onSelectBar?.(index)}
-              accessibilityRole="button"
-              accessibilityLabel={a11y}
-              accessibilityState={{ selected: isSelected }}
-              testID={testID ? `${testID}-bar-${index}` : undefined}
-              style={styles.barColumn}
-            >
-              <View style={[styles.barWrapper, { height: `${pct}%` }]}>
+            const pct = isZero ? 0 : Math.max(4, (bar.valueSen / maxValue) * 100);
+            const a11y = bar.a11yLabel ?? `${bar.label}, ${formatSen(bar.valueSen)}`;
+
+            return (
+              <Pressable
+                key={`bar-${index}-${bar.label}`}
+                onPress={() => onSelectBar?.(index)}
+                accessibilityRole="button"
+                accessibilityLabel={a11y}
+                accessibilityState={{ selected: isSelected }}
+                testID={testID ? `${testID}-bar-${index}` : undefined}
+                className="flex-1 h-full min-w-0 justify-end items-center"
+              >
                 <View
                   style={{
                     width: '100%',
-                    height: '100%',
-                    borderRadius: 4,
+                    maxWidth: 28,
+                    height: isZero ? 3 : `${pct}%`,
+                    minHeight: isZero ? 3 : 6,
+                    borderTopLeftRadius: topRadius,
+                    borderTopRightRadius: topRadius,
+                    borderBottomLeftRadius: 2,
+                    borderBottomRightRadius: 2,
                     backgroundColor: barColor,
                   }}
                 />
-              </View>
-            </Pressable>
-          );
-        })}
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      {/* Labels row */}
-      <View style={[styles.labelsRow, { gap }]}>
+      {/* Axis labels row */}
+      <View className="flex-row mt-2" style={{ gap }}>
         {bars.map((bar, index) => {
           const isSelected = index === activeIndex;
           return (
             <Text
               key={`label-${index}-${bar.label}`}
               numberOfLines={1}
-              style={[
-                styles.axisLabel,
-                {
-                  color: isSelected ? colors.text : colors.textTertiary,
-                },
-              ]}
+              className={cn(
+                'flex-1 min-w-0 text-[10px] leading-3 text-center',
+                isSelected
+                  ? 'font-sans-semibold text-foreground'
+                  : 'font-sans-medium text-muted-foreground'
+              )}
+              style={{
+                color: isSelected ? colors.text : colors.textTertiary,
+                fontFamily: isSelected ? geistWeights.semiBold : geistWeights.medium,
+              }}
             >
               {bar.label}
             </Text>
@@ -128,40 +171,3 @@ export function BarChart({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    width: '100%',
-  },
-  barsArea: {
-    height: 168,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderBottomWidth: 1,
-  },
-  barColumn: {
-    flex: 1,
-    height: '100%',
-    minWidth: 0,
-    justifyContent: 'flex-end',
-  },
-  barWrapper: {
-    width: '100%',
-    minHeight: 4,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  labelsRow: {
-    flexDirection: 'row',
-    marginTop: 6,
-  },
-  axisLabel: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 10,
-    lineHeight: 12,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-    textAlign: 'center',
-  },
-});

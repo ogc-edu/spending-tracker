@@ -1,6 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { categoryPalette, geistWeights, useTheme } from '@/theme';
 
 export interface CategoryTileProps {
@@ -8,6 +10,8 @@ export interface CategoryTileProps {
   name?: string;
   initial?: string;
   icon?: keyof typeof Ionicons.glyphMap;
+  size?: number;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -17,6 +21,8 @@ export function CategoryTile({
   name,
   initial,
   icon,
+  size = 34,
+  className,
   style,
   testID,
 }: CategoryTileProps) {
@@ -24,7 +30,9 @@ export function CategoryTile({
 
   let index = 0;
   if (typeof categoryIndex === 'number') {
-    index = Math.max(0, categoryIndex >= 1 ? categoryIndex - 1 : categoryIndex) % categoryPalette.length;
+    index =
+      Math.max(0, categoryIndex >= 1 ? categoryIndex - 1 : categoryIndex) %
+      categoryPalette.length;
   } else if (name) {
     const found = categoryPalette.findIndex(
       (c) => c.seed.toLowerCase() === name.toLowerCase(),
@@ -37,31 +45,40 @@ export function CategoryTile({
   const isLight = scheme === 'light';
   const bgColor = isLight ? palette.lightTile : colors.fill;
   const fgColor = isLight ? palette.lightFg : palette.darkFg;
+  const borderColor = isLight ? 'transparent' : colors.separator;
 
   const letter = (initial ?? name?.[0] ?? palette.seed[0] ?? '?').toUpperCase();
+  const radius = size === 34 ? 9 : Math.round((size * 9) / 34);
+  const iconSize = Math.round(size * 0.48);
 
   return (
     <View
+      className={cn(
+        'items-center justify-center shrink-0 border',
+        className,
+      )}
       style={[
-        styles.tile,
         {
+          width: size,
+          height: size,
+          borderRadius: radius,
           backgroundColor: bgColor,
+          borderColor,
         },
         style,
       ]}
       testID={testID}
     >
       {icon ? (
-        <Ionicons name={icon} size={16} color={fgColor} />
+        <Ionicons name={icon} size={iconSize} color={fgColor} />
       ) : (
         <Text
           numberOfLines={1}
-          style={[
-            styles.letter,
-            {
-              color: fgColor,
-            },
-          ]}
+          className="text-[13px] leading-4 font-sans-bold text-center"
+          style={{
+            color: fgColor,
+            fontFamily: geistWeights.bold,
+          }}
         >
           {letter}
         </Text>
@@ -69,21 +86,3 @@ export function CategoryTile({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  tile: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  letter: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    textAlign: 'center',
-  },
-});

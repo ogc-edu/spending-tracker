@@ -1,20 +1,24 @@
 import React from 'react';
 import {
-  StyleSheet,
-  Text,
   TouchableOpacity,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, useTheme } from '@/theme';
 
 export interface ChipProps {
   label: string;
   selected?: boolean;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
   iconColor?: string;
+  dotColor?: string;
   dashed?: boolean;
+  /** Custom leading node (e.g. a category icon badge); replaces icon/dot. */
+  leading?: React.ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   delayLongPress?: number;
@@ -29,20 +33,34 @@ export function Chip({
   selected = false,
   icon,
   iconColor,
+  dotColor,
   dashed = false,
+  leading,
   onPress,
   onLongPress,
   delayLongPress,
   disabled = false,
+  className,
   style,
   testID,
 }: ChipProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
 
-  const bgColor = selected ? colors.accent : dashed ? 'transparent' : colors.fill;
-  const borderColor = selected ? colors.accent : colors.chipBorder;
+  const activeFg = scheme === 'dark' ? colors.link : colors.accent;
+  const bgColor = selected
+    ? scheme === 'dark'
+      ? 'rgba(16,185,129,0.15)'
+      : colors.selectedBg
+    : dashed
+      ? 'transparent'
+      : colors.surface;
+  const borderColor = selected
+    ? colors.accent
+    : dashed
+      ? colors.chipBorder
+      : colors.separator;
   const textColor = selected
-    ? colors.onAccent
+    ? activeFg
     : dashed
       ? colors.textSecondary
       : colors.text;
@@ -54,71 +72,64 @@ export function Chip({
       delayLongPress={delayLongPress}
       disabled={disabled}
       activeOpacity={0.7}
-      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       testID={testID}
+      className={cn(
+        'min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1.5 rounded-full border px-3.5',
+        selected
+          ? 'bg-primary/15 border-primary'
+          : dashed
+            ? 'bg-transparent border-border-strong'
+            : 'bg-card border-border',
+        disabled && 'opacity-40',
+        className
+      )}
       style={[
-        styles.chip,
         {
+          minHeight: 44,
+          minWidth: 44,
+          borderRadius: 9999,
+          borderWidth: 1,
+          borderStyle: dashed ? 'dashed' : 'solid',
           backgroundColor: bgColor,
           borderColor,
-          borderStyle: dashed ? 'dashed' : 'solid',
         },
-        disabled && styles.disabled,
+        disabled ? { opacity: 0.4 } : undefined,
         style,
       ]}
     >
-      {icon ? (
+      {leading ?? null}
+      {!leading && dotColor ? (
+        <View
+          className="w-2 h-2 rounded-full"
+          style={{ backgroundColor: dotColor }}
+          testID={testID ? `${testID}-dot` : undefined}
+        />
+      ) : null}
+      {!leading && icon ? (
         <Ionicons
           name={icon}
-          size={14}
-          color={selected ? colors.onAccent : iconColor ?? colors.textSecondary}
-          style={styles.icon}
+          size={15}
+          color={selected ? activeFg : iconColor ?? colors.textSecondary}
         />
       ) : null}
       <Text
         numberOfLines={1}
-        style={[
-          styles.label,
-          {
-            color: textColor,
-            fontFamily: selected || dashed ? geistWeights.semiBold : geistWeights.medium,
-            fontWeight: selected || dashed ? '600' : '500',
-          },
-        ]}
+        className={cn(
+          'text-sm leading-[18px] text-center',
+          selected || dashed ? 'font-sans-semibold' : 'font-sans-medium',
+          selected ? 'text-primary' : dashed ? 'text-muted-foreground' : 'text-foreground'
+        )}
+        style={{
+          color: textColor,
+          fontFamily: selected || dashed ? geistWeights.semiBold : geistWeights.medium,
+          fontWeight: selected || dashed ? '600' : '500',
+          includeFontPadding: false,
+        }}
       >
         {label}
       </Text>
     </TouchableOpacity>
   );
 }
-
-const styles = StyleSheet.create({
-  chip: {
-    height: 36,
-    minWidth: 44,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  icon: {
-    marginRight: 6,
-  },
-  label: {
-    fontSize: 14,
-    lineHeight: 18,
-    includeFontPadding: false,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-});

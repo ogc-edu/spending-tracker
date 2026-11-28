@@ -1,12 +1,12 @@
 import React from 'react';
 import {
-  StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
 
 export interface StepperProps {
@@ -16,6 +16,7 @@ export interface StepperProps {
   max?: number;
   step?: number;
   formatValue?: (value: number) => string;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -27,6 +28,7 @@ export function Stepper({
   max = 5.0,
   step = 0.5,
   formatValue = (v) => `${v.toFixed(2)}%`,
+  className,
   style,
   testID,
 }: StepperProps) {
@@ -50,45 +52,57 @@ export function Stepper({
   };
 
   return (
-    <View style={[styles.container, style]} testID={testID}>
+    <View
+      className={cn('flex-row items-center gap-1.5', className)}
+      style={style}
+      testID={testID}
+    >
       <TouchableOpacity
         onPress={handleDecrease}
         disabled={!canDecrease}
-        hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
         accessibilityRole="button"
         accessibilityLabel="Decrease value"
         accessibilityState={{ disabled: !canDecrease }}
         testID={testID ? `${testID}-decrease` : undefined}
         activeOpacity={0.7}
+        className={cn(
+          'min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl border border-border bg-secondary items-center justify-center',
+          !canDecrease && 'opacity-35'
+        )}
         style={[
-          styles.button,
           {
+            width: 44,
+            height: 44,
+            minWidth: 44,
+            minHeight: 44,
+            borderRadius: 12,
+            borderWidth: 1,
             backgroundColor: colors.fillStrong,
+            borderColor: colors.separator,
           },
-          !canDecrease && styles.disabled,
+          !canDecrease ? { opacity: 0.35 } : undefined,
         ]}
       >
         <Text
-          style={[
-            styles.buttonText,
-            {
-              color: colors.text,
-            },
-          ]}
+          className="text-xl leading-[22px] font-sans-semibold text-foreground text-center"
+          style={{
+            color: colors.text,
+            fontFamily: geistWeights.semiBold,
+          }}
         >
           −
         </Text>
       </TouchableOpacity>
 
-      <View style={styles.valueContainer}>
+      <View className="min-w-[56px] min-h-[44px] items-center justify-center px-1">
         <Text
           numberOfLines={1}
-          style={[
-            styles.valueText,
-            {
-              color: colors.text,
-            },
-          ]}
+          className="text-[15px] leading-5 font-sans-semibold tabular-nums text-foreground text-center"
+          style={{
+            color: colors.text,
+            fontFamily: geistWeights.semiBold,
+            fontVariant: tabularNumsVariant,
+          }}
         >
           {formatValue(value)}
         </Text>
@@ -97,27 +111,35 @@ export function Stepper({
       <TouchableOpacity
         onPress={handleIncrease}
         disabled={!canIncrease}
-        hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
         accessibilityRole="button"
         accessibilityLabel="Increase value"
         accessibilityState={{ disabled: !canIncrease }}
         testID={testID ? `${testID}-increase` : undefined}
         activeOpacity={0.7}
+        className={cn(
+          'min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl border border-border bg-secondary items-center justify-center',
+          !canIncrease && 'opacity-35'
+        )}
         style={[
-          styles.button,
           {
+            width: 44,
+            height: 44,
+            minWidth: 44,
+            minHeight: 44,
+            borderRadius: 12,
+            borderWidth: 1,
             backgroundColor: colors.fillStrong,
+            borderColor: colors.separator,
           },
-          !canIncrease && styles.disabled,
+          !canIncrease ? { opacity: 0.35 } : undefined,
         ]}
       >
         <Text
-          style={[
-            styles.buttonText,
-            {
-              color: colors.text,
-            },
-          ]}
+          className="text-xl leading-[22px] font-sans-semibold text-foreground text-center"
+          style={{
+            color: colors.text,
+            fontFamily: geistWeights.semiBold,
+          }}
         >
           +
         </Text>
@@ -125,41 +147,3 @@ export function Stepper({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  button: {
-    width: 44,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonText: {
-    fontSize: 20,
-    lineHeight: 22,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  valueContainer: {
-    minWidth: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  valueText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-    textAlign: 'center',
-  },
-  disabled: {
-    opacity: 0.35,
-  },
-});

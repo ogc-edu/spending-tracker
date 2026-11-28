@@ -1,23 +1,29 @@
 import React from 'react';
 import {
-  StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import type { Ionicons } from '@expo/vector-icons';
+import { Badge } from '@/components/ui/Badge';
+import { Money } from '@/components/ui/Money';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, useTheme } from '@/theme';
 import { CategoryTile } from './CategoryTile';
 
 export interface ExpenseRowProps {
   categoryIndex?: number;
   categoryName?: string;
+  categoryIcon?: keyof typeof Ionicons.glyphMap;
   note?: string;
   meta: string;
   amount: string;
+  linked?: boolean;
   isLast?: boolean;
   onPress?: () => void;
+  className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -25,68 +31,76 @@ export interface ExpenseRowProps {
 export function ExpenseRow({
   categoryIndex,
   categoryName,
+  categoryIcon,
   note,
   meta,
   amount,
+  linked = false,
   isLast = false,
   onPress,
+  className,
   style,
   testID,
 }: ExpenseRowProps) {
   const { colors } = useTheme();
 
-  const title = (note && note.trim().length > 0) ? note : (categoryName ?? 'Expense');
+  const title = note && note.trim().length > 0 ? note : categoryName ?? 'Expense';
 
   const content = (
     <View
+      className={cn(
+        'min-h-[52px] px-3.5 py-2.5 flex-row items-center gap-3',
+        !isLast && 'border-b border-border',
+        className,
+      )}
       style={[
-        styles.row,
+        { minHeight: 52 },
         !isLast && { borderBottomColor: colors.separator, borderBottomWidth: 1 },
         style,
       ]}
       testID={testID}
     >
-      <CategoryTile categoryIndex={categoryIndex} name={categoryName} />
+      <CategoryTile
+        categoryIndex={categoryIndex}
+        name={categoryName}
+        icon={categoryIcon}
+      />
 
-      <View style={styles.middle}>
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.title,
-            {
+      <View className="flex-1 min-w-0 justify-center gap-0.5">
+        <View className="flex-row items-center gap-1.5 min-w-0">
+          <Text
+            numberOfLines={1}
+            className="text-sm leading-[18px] font-sans-medium text-foreground shrink"
+            style={{
               color: colors.text,
-            },
-          ]}
-        >
-          {title}
-        </Text>
+              fontFamily: geistWeights.medium,
+            }}
+          >
+            {title}
+          </Text>
+          {linked ? (
+            <Badge
+              variant="secondary"
+              label="Linked"
+              icon="link-outline"
+              className="px-1.5 py-0"
+            />
+          ) : null}
+        </View>
         <Text
           numberOfLines={1}
-          style={[
-            styles.meta,
-            {
-              color: colors.textTertiary,
-            },
-          ]}
+          className="text-xs leading-4 font-sans text-muted-foreground"
+          style={{
+            color: colors.textTertiary,
+            fontFamily: geistWeights.regular,
+          }}
         >
           {meta}
         </Text>
       </View>
 
-      <View style={styles.right}>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-          style={[
-            styles.amount,
-            {
-              color: colors.text,
-            },
-          ]}
-        >
-          {amount}
-        </Text>
+      <View className="items-end justify-center shrink-0">
+        <Money formatted={amount} size="body" />
       </View>
     </View>
   );
@@ -105,42 +119,3 @@ export function ExpenseRow({
 
   return content;
 }
-
-const styles = StyleSheet.create({
-  row: {
-    minHeight: 52,
-    paddingVertical: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  middle: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'center',
-    gap: 2,
-  },
-  title: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  meta: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-  },
-  right: {
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  amount: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-    textAlign: 'right',
-  },
-});
