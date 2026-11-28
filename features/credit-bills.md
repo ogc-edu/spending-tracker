@@ -58,6 +58,7 @@
   - Inserts the payment row, then applies `adjustBalance(credit, −amount)` and `adjustBalance(source, −amount)`.
   - **Writes no expense.** Spending was already counted when the purchase was recorded.
 - **No undo:** a bill payment cannot be reversed from the app (the unused `undoPayment` was removed). `CreditBillTx.getPaymentById` / `deletePayment` remain in the repository for a future undo.
+- An account referenced by any payment row (as the credit account or the source) **cannot be deleted**: `AccountRepository.delete` refuses with `"This account has credit bill payments and can't be deleted"`. See [accounts-wallets](accounts-wallets.md).
 - **`getBillsDueBefore(ref, end)`** returns bills that are `unpaid` **or `open`**, with `outstanding > 0` and `dueDate ≤ end`, sorted by due date.
   - `CashFlowService` sorts those into this month (`dueDate ≤ month end`) and next month.
   - Bill rows get a synthetic **negative** `commitmentId` and `kind: 'credit_bill'`.

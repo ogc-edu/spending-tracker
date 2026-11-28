@@ -6,11 +6,12 @@
  *
  * All methods are user-scoped (A10) — every query filters by `userId`.
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
-import { accounts, expenses, type Account } from '@/db/schema';
+import { accounts, creditBillPayments, expenses, type Account } from '@/db/schema';
 import {
   ACCOUNT_DELETE_BLOCKED_MESSAGE,
+  ACCOUNT_DELETE_HAS_BILL_PAYMENTS_MESSAGE,
   type AccountRepository,
   type AccountType,
 } from '../types';
@@ -137,12 +138,6 @@ export class DrizzleAccountRepository implements AccountRepository {
     return rows[0]?.n ?? 0;
   }
 
-  /**
-   * Blocks (throws ACCOUNT_DELETE_BLOCKED_MESSAGE) when any expense references
-   * the account. DELETE CASCADE is deliberately NOT configured (plan 004); the
-   * explicit guard gives a friendly message while the FK constraint is the
-   * backstop. Scoped by userId so it can never affect another user's account.
-   */
   /** Single user-scoped UPDATE; a missing row means "not this user's account". */
   async setBalance(userId: number, id: number, balanceSen: number): Promise<Account> {
     const rows = (await (this.db
@@ -155,10 +150,40 @@ export class DrizzleAccountRepository implements AccountRepository {
     return row;
   }
 
+  /**
+   * credit_bill_payments rows referencing the account, as the credit account
+   * paid or as the source the bill was paid from. Those columns are TEXT
+   * holding the integer id (see CreditBillRepository), hence String(...).
+   */
+  private async countBillPayments(userId: number, accountId: number): Promise<number> {
+    const id = String(accountId);
+    const rows = (await this.db
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(creditBillPayments)
+      .where(
+        and(
+          eq(creditBillPayments.userId, String(userId)),
+          or(eq(creditBillPayments.accountId, id), eq(creditBillPayments.fromAccountId, id)),
+        ),
+      )) as unknown as { n: number }[];
+    return rows[0]?.n ?? 0;
+  }
+
+  /**
+   * Blocks (throws ACCOUNT_DELETE_BLOCKED_MESSAGE) when any expense references
+   * the account, and ACCOUNT_DELETE_HAS_BILL_PAYMENTS_MESSAGE when any credit
+   * bill payment does. DELETE CASCADE is deliberately NOT configured (plan
+   * 004): payments are money history, like expenses. The explicit guards give
+   * a friendly message while the FK constraints are the backstop. Scoped by
+   * userId so it can never affect another user's account.
+   */
   async delete(userId: number, id: number): Promise<void> {
     const refs = await this.countExpenses(userId, id);
     if (refs > 0) {
       throw new Error(ACCOUNT_DELETE_BLOCKED_MESSAGE);
+    }
+    if ((await this.countBillPayments(userId, id)) > 0) {
+      throw new Error(ACCOUNT_DELETE_HAS_BILL_PAYMENTS_MESSAGE);
     }
     await this.db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
   }

@@ -39,6 +39,13 @@ export type AccountType = (typeof ACCOUNT_TYPES)[number];
 export const ACCOUNT_DELETE_BLOCKED_MESSAGE =
   "This account has expenses and can't be deleted";
 
+/**
+ * Delete-blocking message when credit_bill_payments reference the account,
+ * either as the credit account paid or as the account the bill was paid from.
+ */
+export const ACCOUNT_DELETE_HAS_BILL_PAYMENTS_MESSAGE =
+  "This account has credit bill payments and can't be deleted";
+
 /** Input accepted by AccountService.create (sen already parsed by the form). */
 export interface AccountInput {
   name: string;
@@ -95,7 +102,11 @@ export interface AccountRepository {
       dueDay: number | null;
     },
   ): Promise<Account>;
-  /** Deletes only when no expense references the account; otherwise throws with ACCOUNT_DELETE_BLOCKED_MESSAGE. */
+  /**
+   * Deletes only when nothing references the account; otherwise throws with
+   * ACCOUNT_DELETE_BLOCKED_MESSAGE (expenses) or
+   * ACCOUNT_DELETE_HAS_BILL_PAYMENTS_MESSAGE (credit bill payments).
+   */
   delete(userId: number, id: number): Promise<void>;
 }
 
