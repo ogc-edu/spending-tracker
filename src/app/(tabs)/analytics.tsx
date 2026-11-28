@@ -14,9 +14,10 @@ import { repositories } from '@/db';
 import type { Category } from '@/db/schema';
 import {
   AnalyticsService,
+  type CategoryShare,
   type SeriesGranularity,
+  type SpendingBreakdownResult,
   type SpendingSeriesItem,
-  type SpendingSeriesResult,
 } from '@/services/AnalyticsService';
 import { CategoryService } from '@/services/CategoryService';
 import { todayLocal } from '@/utils/dates';
@@ -74,17 +75,8 @@ export function formatPeriodTitle(
   return `${d} ${shortM}`;
 }
 
-interface CategorySeriesData {
-  category: Category;
-  series: SpendingSeriesItem[];
-}
-
-export interface BreakdownItem {
-  id: number;
-  name: string;
-  amountSen: number;
-  pct: number;
-}
+/** One breakdown row — produced ready-to-render by AnalyticsService.spendingBreakdown. */
+export type BreakdownItem = CategoryShare;
 
 function useSafeInsets() {
   try {
@@ -110,8 +102,7 @@ export default function AnalyticsScreen() {
   const [granularity, setGranularity] = useState<SeriesGranularity>('month');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [seriesResult, setSeriesResult] = useState<SpendingSeriesResult | null>(null);
-  const [catSeriesList, setCatSeriesList] = useState<CategorySeriesData[]>([]);
+  const [seriesResult, setSeriesResult] = useState<SpendingBreakdownResult | null>(null);
   const [userSelectedBarIndex, setUserSelectedBarIndex] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -124,28 +115,12 @@ export default function AnalyticsScreen() {
       const catList = await services.categories.list();
       setCategories(catList);
 
-      const allResult = await services.analytics.spendingSeries({
+      const result = await services.analytics.spendingBreakdown({
         granularity,
         endDate: today,
         categoryId: selectedCategoryId ?? undefined,
       });
-      setSeriesResult(allResult);
-
-      if (selectedCategoryId === null) {
-        const catResults = await Promise.all(
-          catList.map(async (cat) => {
-            const res = await services.analytics.spendingSeries({
-              granularity,
-              endDate: today,
-              categoryId: cat.id,
-            });
-            return { category: cat, series: res.series };
-          }),
-        );
-        setCatSeriesList(catResults);
-      } else {
-        setCatSeriesList([]);
-      }
+      setSeriesResult(result);
       setError(null);
     } catch (loadError: unknown) {
       setError(errMsg(loadError));
@@ -237,46 +212,7 @@ export default function AnalyticsScreen() {
     });
   }, [series, granularity]);
 
-  const breakdownItems: BreakdownItem[] = useMemo(() => {
-    if (!series.length) return [];
-    if (selectedCategoryId !== null) {
-      if (!selectedCategoryName) return [];
-      return [
-        {
-          id: selectedCategoryId,
-          name: selectedCategoryName,
-          amountSen: selectedPeriodTotalSen,
-          pct: selectedPeriodTotalSen > 0 ? 100 : 0,
-        },
-      ];
-    }
-
-    const items: BreakdownItem[] = [];
-    for (const { category, series: cSeries } of catSeriesList) {
-      const catAmount = cSeries[activeBarIndex]?.totalSen ?? 0;
-      if (catAmount > 0) {
-        const pct =
-          selectedPeriodTotalSen > 0
-            ? Math.round((catAmount / selectedPeriodTotalSen) * 100)
-            : 0;
-        items.push({
-          id: category.id,
-          name: category.name,
-          amountSen: catAmount,
-          pct,
-        });
-      }
-    }
-    items.sort((a, b) => b.amountSen - a.amountSen);
-    return items;
-  }, [
-    series.length,
-    selectedCategoryId,
-    selectedCategoryName,
-    selectedPeriodTotalSen,
-    catSeriesList,
-    activeBarIndex,
-  ]);
+  const breakdownItems: BreakdownItem[] = seriesResult?.breakdowns[activeBarIndex] ?? [];
 
   return (
     <View

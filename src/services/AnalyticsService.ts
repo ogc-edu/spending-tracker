@@ -26,10 +26,13 @@ import type { CategoryRepository, ExpenseRepository } from '@/repositories/types
 import { monthlyTotals, expenseTotalsByCategory, type MonthScope } from '@/engine/totals';
 import {
   avgDaily,
+  categoryShares,
   largestExpenses,
   monthOverMonth,
   projectMonthEnd,
+  sharePct,
   topCategories,
+  type CategoryShare,
 } from '@/engine/analytics';
 import { daysInMonth, formatMonthLabel, DATE_RE, isValidDateStr } from '@/utils/dates';
 import {
@@ -42,6 +45,7 @@ import {
 import type { CurrentUserSource } from './AccountService';
 
 export {
+  type CategoryShare,
   spendingSeries,
   type SeriesGranularity,
   type SpendingSeriesItem,
@@ -119,6 +123,15 @@ export interface SpendingSnapshot {
   daysInMonth: number;
   /** e.g. "September 2026" — display label. */
   monthLabel: string;
+}
+
+/**
+ * The Analytics tab's data in one call: the (optionally category-filtered)
+ * series plus a ready-to-render breakdown per period. `breakdowns[i]` belongs
+ * to `series[i]`, so selecting a bar needs no further service call.
+ */
+export interface SpendingBreakdownResult extends SpendingSeriesResult {
+  breakdowns: CategoryShare[][];
 }
 
 /** Previous calendar month (year rollover: Jan → Dec of the year before) — ARCH §5 shift formula. */
@@ -246,6 +259,61 @@ export class AnalyticsService {
       limit: 10000,
     });
     return spendingSeries(expenses, parsed.data);
+  }
+
+  /**
+   * Series + per-period category breakdown for the Analytics tab. Loads the
+   * user's expenses ONCE and buckets them per category in the engine (no
+   * N+1). Unfiltered: one row per category with spend in that period, with
+   * its share of the period total, sorted descending. Filtered by category:
+   * a single row for that category (100%, or 0% with no spend); no rows if
+   * the category no longer exists.
+   */
+  async spendingBreakdown(options: SpendingSeriesOptions): Promise<SpendingBreakdownResult> {
+    const parsed = spendingSeriesOptionsSchema.safeParse(options);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? 'invalid series options');
+    }
+    const userId = await this.requireUserId();
+    const [expenses, categories] = await Promise.all([
+      this.expenses.query(userId, { categoryId: parsed.data.categoryId, limit: 10000 }),
+      this.categories.list(),
+    ]);
+    const result = spendingSeries(expenses, parsed.data);
+    const { categoryId } = parsed.data;
+
+    if (categoryId !== undefined) {
+      const category = categories.find((c) => c.id === categoryId);
+      const breakdowns = result.series.map((item) =>
+        category
+          ? [
+              {
+                id: category.id,
+                name: category.name,
+                amountSen: item.totalSen,
+                pct: sharePct(item.totalSen, item.totalSen),
+              },
+            ]
+          : [],
+      );
+      return { ...result, breakdowns };
+    }
+
+    const perCategory = categories.map((category) => ({
+      category,
+      series: spendingSeries(expenses, { ...parsed.data, categoryId: category.id }).series,
+    }));
+    const breakdowns = result.series.map((item, i) =>
+      categoryShares(
+        perCategory.map(({ category, series }) => ({
+          id: category.id,
+          name: category.name,
+          amountSen: series[i]?.totalSen ?? 0,
+        })),
+        item.totalSen,
+      ),
+    );
+    return { ...result, breakdowns };
   }
 }
 

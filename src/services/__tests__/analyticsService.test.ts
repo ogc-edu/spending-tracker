@@ -380,3 +380,75 @@ describe('AnalyticsService spendingSeries (Plan 020 Phase C)', () => {
   });
 });
 
+describe('AnalyticsService spendingBreakdown (Analytics tab breakdown)', () => {
+  it('validates options and rejects when not signed in', async () => {
+    const { f } = await mainSnapshot();
+    await expect(
+      f.service.spendingBreakdown({ granularity: 'day', endDate: '2026-13-40' }),
+    ).rejects.toThrow('endDate must be a real date');
+    const signedOut = await makeServiceFixture({ signedIn: false });
+    await expect(
+      signedOut.service.spendingBreakdown({ granularity: 'day', endDate: '2026-09-30' }),
+    ).rejects.toThrow('not signed in');
+  });
+
+  it('per-period category rows with whole-percent shares (rounded), sorted desc, user-scoped', async () => {
+    const { f } = await mainSnapshot();
+    const food = f.categories[0]!;
+    const transport = f.categories[2]!;
+    const result = await f.service.spendingBreakdown({
+      granularity: 'month',
+      endDate: '2026-09-30',
+      count: 12,
+    });
+
+    // Same series as spendingSeries — the breakdown rides along.
+    const plain = await f.service.spendingSeries({ granularity: 'month', endDate: '2026-09-30', count: 12 });
+    expect(result.series).toEqual(plain.series);
+    expect(result.breakdowns).toHaveLength(result.series.length);
+
+    const sepIdx = result.series.findIndex((s) => s.periodStart === '2026-09-01');
+    const augIdx = result.series.findIndex((s) => s.periodStart === '2026-08-01');
+    // Sep: Food 12750 / 13550 = 94.09 → 94; Transport 800 / 13550 = 5.90 → 6.
+    expect(result.breakdowns[sepIdx]).toEqual([
+      { id: food.id, name: food.name, amountSen: 12750, pct: 94 },
+      { id: transport.id, name: transport.name, amountSen: 800, pct: 6 },
+    ]);
+    // Aug: 62.5 → 63, 37.5 → 38 (half-up, matching the previous screen math).
+    expect(result.breakdowns[augIdx]).toEqual([
+      { id: food.id, name: food.name, amountSen: 50000, pct: 63 },
+      { id: transport.id, name: transport.name, amountSen: 30000, pct: 38 },
+    ]);
+    // A period with no spend has no rows.
+    expect(result.breakdowns[0]).toEqual([]);
+  });
+
+  it('category filter → one row per period: 100% with spend, 0% without', async () => {
+    const { f } = await mainSnapshot();
+    const transport = f.categories[2]!;
+    const result = await f.service.spendingBreakdown({
+      granularity: 'month',
+      endDate: '2026-09-30',
+      count: 12,
+      categoryId: transport.id,
+    });
+    const sepIdx = result.series.findIndex((s) => s.periodStart === '2026-09-01');
+    expect(result.breakdowns[sepIdx]).toEqual([
+      { id: transport.id, name: transport.name, amountSen: 800, pct: 100 },
+    ]);
+    expect(result.breakdowns[0]).toEqual([
+      { id: transport.id, name: transport.name, amountSen: 0, pct: 0 },
+    ]);
+  });
+
+  it('unknown category filter → no rows', async () => {
+    const { f } = await mainSnapshot();
+    const result = await f.service.spendingBreakdown({
+      granularity: 'month',
+      endDate: '2026-09-30',
+      categoryId: 99999,
+    });
+    expect(result.breakdowns.every((rows) => rows.length === 0)).toBe(true);
+  });
+});
+

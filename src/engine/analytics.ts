@@ -12,7 +12,8 @@
  * values floor to the sen; percentages floor at one decimal via
  * `floor(n × 1000 / d) / 10` (deterministic, integer-sen input). For negative
  * change (MoM down), floor keeps the conservative direction:
- * floor(−12.4) = −13 → −1.3%.
+ * floor(−12.4) = −13 → −1.3%. One documented exception: `sharePct`, a
+ * whole-percent DISPLAY share for the breakdown, rounds half-up.
  *
  * Zero-denominator guards are TOTAL: every function with a denominator
  * returns a sentinel (0 / null) instead of NaN/Infinity — see empty.test.ts.
@@ -88,4 +89,45 @@ export function projectMonthEnd(
 ): number {
   if (elapsedDays <= 0) return 0;
   return Math.floor((spentSen * daysInMonth) / elapsedDays);
+}
+
+/**
+ * Whole-percent share of a total, for display beside a sen amount (the
+ * Analytics breakdown). This is the ONE percentage in the engine that rounds
+ * half-up instead of flooring: it is a presentation share (the rows of a
+ * breakdown read best when they sum close to 100), never fed back into money
+ * math. total ≤ 0 → 0 (zero-denominator guard).
+ */
+export function sharePct(partSen: number, totalSen: number): number {
+  if (totalSen <= 0) return 0;
+  return Math.round((partSen / totalSen) * 100);
+}
+
+/** One category's spend inside a period, ready to render. */
+export interface CategoryShare {
+  id: number;
+  name: string;
+  amountSen: number;
+  /** Whole percent of the period total (sharePct). */
+  pct: number;
+}
+
+/**
+ * Per-category breakdown of one period: drops categories with no spend,
+ * attaches each one's share of `totalSen`, and sorts by amount descending.
+ * Ties keep input order (stable sort); the input array is NOT mutated.
+ */
+export function categoryShares(
+  parts: readonly { id: number; name: string; amountSen: number }[],
+  totalSen: number,
+): CategoryShare[] {
+  return parts
+    .filter((p) => p.amountSen > 0)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      amountSen: p.amountSen,
+      pct: sharePct(p.amountSen, totalSen),
+    }))
+    .sort((a, b) => b.amountSen - a.amountSen);
 }

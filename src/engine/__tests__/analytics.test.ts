@@ -8,9 +8,11 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import {
   avgDaily,
+  categoryShares,
   largestExpenses,
   monthOverMonth,
   projectMonthEnd,
+  sharePct,
   topCategories,
 } from '@/engine/analytics';
 
@@ -149,6 +151,44 @@ describe('projectMonthEnd (PRD AN-3)', () => {
     expect(projectMonthEnd(500, -2, 30)).toBe(0);
     expect(projectMonthEnd(500, 5, 0)).toBe(0);
     expect(projectMonthEnd(0, 5, 30)).toBe(0);
+  });
+});
+
+describe('sharePct (Analytics breakdown %)', () => {
+  it('whole percent, rounded half-up (the breakdown display rule)', () => {
+    expect(sharePct(1, 3)).toBe(33); // 33.33 → 33
+    expect(sharePct(2, 3)).toBe(67); // 66.67 → 67
+    expect(sharePct(1, 8)).toBe(13); // 12.5 → 13
+    expect(sharePct(5000, 5000)).toBe(100);
+  });
+
+  it('zero / negative total → 0 (no NaN/Infinity)', () => {
+    expect(sharePct(0, 0)).toBe(0);
+    expect(sharePct(100, 0)).toBe(0);
+    expect(sharePct(100, -5)).toBe(0);
+  });
+});
+
+describe('categoryShares (Analytics breakdown rows)', () => {
+  it('drops zero rows, attaches pct, sorts by amount desc, stable on ties', () => {
+    const parts = [
+      { id: 1, name: 'Food', amountSen: 1000 },
+      { id: 2, name: 'Bills', amountSen: 0 },
+      { id: 3, name: 'Fun', amountSen: 2000 },
+      { id: 4, name: 'Gifts', amountSen: 1000 },
+    ];
+    const out = categoryShares(parts, 4000);
+    expect(out).toEqual([
+      { id: 3, name: 'Fun', amountSen: 2000, pct: 50 },
+      { id: 1, name: 'Food', amountSen: 1000, pct: 25 },
+      { id: 4, name: 'Gifts', amountSen: 1000, pct: 25 },
+    ]);
+    expect(parts[1]?.amountSen).toBe(0); // input untouched
+  });
+
+  it('empty / all-zero input → []', () => {
+    expect(categoryShares([], 0)).toEqual([]);
+    expect(categoryShares([{ id: 1, name: 'A', amountSen: 0 }], 0)).toEqual([]);
   });
 });
 
