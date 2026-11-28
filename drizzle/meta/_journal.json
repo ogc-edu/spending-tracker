@@ -43,6 +43,13 @@
       "when": 1795797237411,
       "tag": "0005_sad_korath",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795836309977,
+      "tag": "0006_magical_mastermind",
+      "breakpoints": true
     }
   ]
 }

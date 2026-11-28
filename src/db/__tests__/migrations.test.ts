@@ -8,7 +8,11 @@
  * with integer-sen values (no float coercion). Plan 020's migration drops
  * `budgets` and `settings.safety_buffer_sen` — asserted absent below.
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { eq } from 'drizzle-orm';
 import {
   accounts,
@@ -496,5 +500,43 @@ describe('CRUD smoke (integer sen round-trip)', () => {
       .run();
     const updated = test.db.select().from(settings).where(eq(settings.userId, userId)).get();
     expect(updated?.aiActiveProvider).toBe('gemini');
+  });
+});
+describe('migration 0006: users.accounts_seeded_at', () => {
+  it('stamps every pre-existing user so an upgrade never re-seeds default wallets', () => {
+    // Build a copy of the migrations folder that stops before 0006 (the "old app").
+    const src = path.join(__dirname, '..', '..', '..', 'drizzle');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+    fs.cpSync(src, dir, { recursive: true });
+    const journalPath = path.join(dir, 'meta', '_journal.json');
+    const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8')) as {
+      entries: { tag: string }[];
+    };
+    const idx = journal.entries.findIndex((e) => e.tag.startsWith('0006_'));
+    expect(idx).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, idx);
+    fs.writeFileSync(journalPath, JSON.stringify(journal));
+
+    const test = createTestDb();
+    migrate(test.db, { migrationsFolder: dir });
+    expect(columnsOf(test, 'users')).not.toContain('accounts_seeded_at');
+    test.sqlite
+      .prepare('INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)')
+      .run('old@example.com', 'hash', 1_700_000_000_000);
+
+    runMigrations(test.db);
+    const row = test.sqlite
+      .prepare('SELECT accounts_seeded_at AS stamp FROM users')
+      .get() as { stamp: number | null };
+    expect(row.stamp).toBe(1_700_000_000_000);
+
+    // Users created after the upgrade start unstamped (seeded once at next boot).
+    const fresh = test.db
+      .insert(users)
+      .values({ email: 'new@example.com', passwordHash: 'hash' })
+      .returning()
+      .get();
+    expect(fresh.accountsSeededAt).toBeNull();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

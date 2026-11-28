@@ -105,7 +105,7 @@ describe('ExpensesScreen (Plan 004 — Audit Ledger)', () => {
       .run();
 
     mockAuthRef.current = {
-      currentUser: async () => ({ id: 1, email: 'test@example.com', passwordHash: 'hash', createdAt: Date.now() }),
+      currentUser: async () => ({ id: 1, email: 'test@example.com', passwordHash: 'hash', accountsSeededAt: null, createdAt: Date.now() }),
     };
 
     // Seed test categories

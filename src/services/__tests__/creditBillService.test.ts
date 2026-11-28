@@ -10,7 +10,7 @@ import type { CurrentUserSource } from '../AccountService';
 
 function makeAuth(userId: number): CurrentUserSource {
   return {
-    currentUser: async () => ({ id: userId, email: 'test@example.com', passwordHash: 'hash', createdAt: Date.now() }),
+    currentUser: async () => ({ id: userId, email: 'test@example.com', passwordHash: 'hash', accountsSeededAt: null, createdAt: Date.now() }),
   };
 }
 
@@ -27,7 +27,7 @@ describe('CreditBillService integration tests', () => {
     await insertDefaultCategoriesIfEmpty(test.db as never);
     const user = test.db
       .insert(usersTable)
-      .values({ email: 'user@example.com', passwordHash: 'hash', createdAt: Date.now() })
+      .values({ email: 'user@example.com', passwordHash: 'hash', accountsSeededAt: null, createdAt: Date.now() })
       .returning()
       .all()[0]!;
     userId = user.id;

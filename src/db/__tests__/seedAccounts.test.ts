@@ -114,3 +114,61 @@ describe('seedDefaultAccounts', () => {
     expect(expensesAfter.length).toBe(1);
   });
 });
+
+describe('seedDefaultAccounts — once per user', () => {
+  it('stamps the user and never re-seeds after every wallet is deleted', async () => {
+    const test = createMigratedTestDb();
+    await insertDefaultCategoriesIfEmpty(test.db);
+    await seedDefaultUserIfEmpty(test.db, new FakeHasher());
+    await seedDefaultAccounts(test.db);
+
+    const user = (await test.db.select().from(users).limit(1))[0];
+    expect(user.accountsSeededAt).not.toBeNull();
+
+    // The user deletes the seed expenses and then every wallet.
+    await test.db.delete(expenses).where(eq(expenses.userId, user.id));
+    await test.db.delete(accounts).where(eq(accounts.userId, user.id));
+
+    // Next boots.
+    await seedDefaultAccounts(test.db);
+    await seedDefaultAccounts(test.db);
+
+    expect(await test.db.select().from(accounts).where(eq(accounts.userId, user.id))).toHaveLength(0);
+    expect(await test.db.select().from(expenses).where(eq(expenses.userId, user.id))).toHaveLength(0);
+  });
+
+  it('seeds a newly registered user once, leaving already-seeded users alone', async () => {
+    const test = createMigratedTestDb();
+    await insertDefaultCategoriesIfEmpty(test.db);
+    await seedDefaultUserIfEmpty(test.db, new FakeHasher());
+    await seedDefaultAccounts(test.db);
+    const owner = (await test.db.select().from(users).limit(1))[0];
+    await test.db.delete(expenses).where(eq(expenses.userId, owner.id));
+    await test.db.delete(accounts).where(eq(accounts.userId, owner.id));
+
+    const [second] = await test.db
+      .insert(users)
+      .values({ email: 'second@example.com', passwordHash: 'hash:x' })
+      .returning();
+    await seedDefaultAccounts(test.db);
+
+    expect(await test.db.select().from(accounts).where(eq(accounts.userId, second.id))).toHaveLength(3);
+    expect(await test.db.select().from(accounts).where(eq(accounts.userId, owner.id))).toHaveLength(0);
+  });
+
+  it('stamps an unstamped user who already has accounts without adding defaults', async () => {
+    const test = createMigratedTestDb();
+    await insertDefaultCategoriesIfEmpty(test.db);
+    const [u] = await test.db
+      .insert(users)
+      .values({ email: 'live@example.com', passwordHash: 'hash:x' })
+      .returning();
+    await test.db.insert(accounts).values({ userId: u.id, name: 'Mine', type: 'cash', balanceSen: 5 });
+
+    await seedDefaultAccounts(test.db);
+
+    expect(await test.db.select().from(accounts).where(eq(accounts.userId, u.id))).toHaveLength(1);
+    const after = (await test.db.select().from(users).where(eq(users.id, u.id)))[0];
+    expect(after.accountsSeededAt).not.toBeNull();
+  });
+});

@@ -17,10 +17,11 @@
 | Service | `src/services/AccountService.ts`; balance effects in `src/services/ExpenseService.ts` (`balanceEffectFor`), `src/services/CommitmentService.ts`, `src/services/CreditBillService.ts`, `src/services/PayrollService.ts`; "available" via `src/services/CashFlowService.ts` |
 | Repository | `src/repositories/drizzle/accountRepository.ts` (`AccountRepository`, `ACCOUNT_TYPES`, `ACCOUNT_DELETE_BLOCKED_MESSAGE` in `src/repositories/types.ts`) |
 | Seed | `src/db/seedAccounts.ts` |
-| Tables | `accounts` |
+| Tables | `accounts`, `users.accounts_seeded_at` (seed marker) |
 
 ## Data model
 `accounts`: `id`, `user_id` (FK users), `name`, `type` (TEXT, one of the five), `balance_sen` (int sen), `statement_day` / `due_day` (1..31, NULL for non-credit), `opening_owed_sen` (int sen, owed at creation), `created_at` / `updated_at` (epoch ms).
+- `users.accounts_seeded_at` (epoch ms, NULL = default wallets not yet seeded) is the once-per-user seed marker.
 - For `credit_card` / `paylater`, `balance_sen` is the **amount owed** (positive).
 - Available = `SUM(CASE WHEN type IN ('credit_card','paylater') THEN -balance_sen ELSE balance_sen END)` — one SQL query in `sumBalances()`.
 
@@ -35,7 +36,7 @@
 - `setBalance` is a **restatement**, not a transaction: no expense is written, history is untouched.
 - Delete is blocked with `"This account has expenses and can't be deleted"` when any expense references it. There is no cascade from `accounts` except: `payroll_allocations.account_id` ON DELETE CASCADE, and `payroll_plans.leftover_account_id` / `goal_account_id` ON DELETE SET NULL. `credit_bill_payments.account_id` / `from_account_id` have plain FKs and are not pre-checked, so deleting a credit account with bill payments fails on the raw FK error.
 - Card colors: each type has a hue family; `accountShades()` gives the n-th account of a type (by ascending id) shade n, so adding an account never recolors existing ones. Every shade must keep white text ≥ 6:1 and 0.8-opacity text ≥ 4.5:1 (asserted in tests).
-- `seedDefaultAccounts` runs on **every boot** but only for users with **zero** accounts: it creates Savings (bank, RM 3,221), Investment (bank, RM 1,600), Food (cash, RM 800) plus two "Expense" rows (RM 600 Bills, RM 200 Other) linked to Savings without adjusting balances (the seed balance is already net). Never let it rewrite balances of live accounts.
+- `seedDefaultAccounts` runs on **every boot** but seeds each user **once**: only users with `users.accounts_seeded_at IS NULL` (first-launch default user, or a newly registered one), which it then stamps. Having zero accounts is *not* a trigger — deleting every wallet never brings the defaults or seed expenses back. An unstamped user who already has accounts is stamped without seeding. Migration `drizzle/0006_magical_mastermind.sql` adds the column and stamps every pre-existing user (`= created_at`), so upgrades never re-seed. It creates Savings (bank, RM 3,221), Investment (bank, RM 1,600), Food (cash, RM 800) plus two "Expense" rows (RM 600 Bills, RM 200 Other) linked to Savings without adjusting balances (the seed balance is already net). Never let it rewrite balances of live accounts.
 - All repository methods are `user_id`-scoped.
 
 ## Tests
@@ -43,7 +44,8 @@
 - `src/services/__tests__/accountService.test.ts` — not-signed-in, name/type/balance validation, delegation, `setBalance` rules, `update` (all fields, cycle cleared on non-credit type, billing-day validation, user scoping), `create` persisting the cycle.
 - `src/app/__tests__/settingsScreen.test.tsx` — editing an account saves name/type/balance/billing days via the service; a validation error is alerted and nothing changes.
 - `src/components/__tests__/accountFormSchema.test.ts` — form schema (≤2 decimals, five types, statement/due day range).
-- `src/db/__tests__/seedAccounts.test.ts` — first-run seed; later boots leave balances/expenses untouched.
+- `src/db/__tests__/seedAccounts.test.ts` — first-run seed; later boots leave balances/expenses untouched; no re-seed after deleting every wallet; new users seeded once; unstamped users with accounts only stamped.
+- `src/db/__tests__/migrations.test.ts` ("migration 0006") — upgrade stamps pre-existing users; new users start NULL.
 - `src/theme/__tests__/tokens.test.ts` — `accountCardColor` wrapping/fallback, `accountShades`, `onCard` contrast.
 
 ## Changing it

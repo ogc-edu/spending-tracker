@@ -31,6 +31,13 @@ export const users = sqliteTable('users', {
   email: text('email').notNull().unique(),
   /** Argon2id encoded string (feature 003). */
   passwordHash: text('password_hash').notNull(),
+  /**
+   * Epoch ms when the default wallets were seeded for this user (NULL = not
+   * yet). seedDefaultAccounts seeds only NULL users and stamps them, so
+   * deleting every wallet never brings the defaults back. Migration 0006
+   * stamps every pre-existing user so an upgrade never re-seeds.
+   */
+  accountsSeededAt: integer('accounts_seeded_at'),
   createdAt: integer('created_at')
     .notNull()
     .$defaultFn(() => Date.now()),

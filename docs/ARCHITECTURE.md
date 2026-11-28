@@ -82,7 +82,7 @@ Refined from the spec schema (money columns suffixed `_sen`; two structural addi
 
 | Table | Columns (key additions bolded) | Notes |
 |---|---|---|
-| `users` | id, email (**UNIQUE, COLLATE NOCASE**), password_hash (PBKDF2-SHA256 encoded, A7 rev), created_at | seeded with the default user in feature 003 |
+| `users` | id, email (**UNIQUE, COLLATE NOCASE**), password_hash (PBKDF2-SHA256 encoded, A7 rev), accounts_seeded_at (default-wallet seed marker, migration 0006), created_at | seeded with the default user in feature 003 |
 | `categories` | id, name, icon, type, created_at | seeded with the 12 defaults; **global** (shared by all users); editable |
 | `accounts` | id, **user_id FK**, name, type (`cash`\|`bank`\|`ewallet`\|`credit_card`\|`paylater`), balance_sen, **statement_day**, **due_day**, **opening_owed_sen**, created_at, updated_at | balance_sen on credit_card / paylater = **amount owed**; cycle settings for bill derivation |
 | `expenses` | id, **user_id FK**, amount_sen, category_id FK, description, date (TEXT `YYYY-MM-DD`, local), account_id FK **nullable**, **commitment_payment_id FK nullable UNIQUE**, created_at, updated_at | unique link enforces D3 idempotency |

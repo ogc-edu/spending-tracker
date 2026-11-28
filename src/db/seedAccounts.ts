@@ -8,13 +8,16 @@
  *   Calculated as: 6,421 - food (800) - investment (1,600) - expense (600 + 200) = 3,221
  * - Two initial expenses: RM 600.00 and RM 200.00
  *
- * FIRST-RUN ONLY: runs at every app boot, so it must never touch users who
- * already have accounts. Balances are mutated by expenses/payroll/commitments
- * afterwards; re-writing the seed amounts here would wipe that state on every
- * launch. A user is seeded only while they have zero accounts.
+ * ONCE PER USER: runs at every app boot but only seeds users whose
+ * `users.accounts_seeded_at` is NULL, then stamps them. Having zero accounts
+ * is NOT a reason to seed — a user who deleted every wallet must not get the
+ * defaults (or the seed expenses) back. Balances are mutated by
+ * expenses/payroll/commitments afterwards; never touch live accounts here.
+ * Migration 0006 stamps every user that existed before the marker, so an
+ * upgrade never re-seeds anyone.
  */
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { accounts, categories, expenses, users } from './schema';
 import { toLocalDateString } from '@/utils/dates';
 
@@ -27,8 +30,11 @@ export const DEFAULT_ACCOUNTS = [
 ];
 
 export async function seedDefaultAccounts(db: AnyDb): Promise<void> {
-  // Find all users (or default user) so new local user profiles are seeded
-  const userRows = await db.select({ id: users.id }).from(users);
+  // Only users never seeded before (new local profiles, or the first-launch default user).
+  const userRows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(isNull(users.accountsSeededAt));
 
   if (userRows.length === 0) {
     return;
@@ -37,14 +43,15 @@ export async function seedDefaultAccounts(db: AnyDb): Promise<void> {
   for (const user of userRows) {
     const userId = user.id;
 
-    // First-run only: an existing account means the wallet is already live.
-    // Never touch it here — every boot would reset expense/payroll deductions.
+    // Defensive: an unstamped user who already has accounts (e.g. a seed
+    // interrupted mid-way) is live — stamp them and never add defaults.
     const existing = await db
       .select({ id: accounts.id })
       .from(accounts)
       .where(eq(accounts.userId, userId))
       .limit(1);
     if (existing.length > 0) {
+      await markSeeded(db, userId);
       continue;
     }
 
@@ -108,5 +115,11 @@ export async function seedDefaultAccounts(db: AnyDb): Promise<void> {
         accountId: savingsAccountId,
       });
     }
+
+    await markSeeded(db, userId);
   }
+}
+
+async function markSeeded(db: AnyDb, userId: number): Promise<void> {
+  await db.update(users).set({ accountsSeededAt: Date.now() }).where(eq(users.id, userId));
 }
