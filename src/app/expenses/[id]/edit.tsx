@@ -1,12 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,13 +10,21 @@ import { AccountService } from '@/services/AccountService';
 import { CategoryService } from '@/services/CategoryService';
 import { ExpenseService } from '@/services/ExpenseService';
 import { ExpenseForm } from '@/components/ExpenseForm';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { useToast } from '@/components/ToastProvider';
 import { formatDayLabel } from '@/utils/dates';
-import { formatSen, formatSenInput, spokenMoneyLabel } from '@/utils/money';
+import { formatSenInput, spokenMoneyLabel } from '@/utils/money';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
 import { CategoryTile } from '@/components/ui/CategoryTile';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { FormGroup, FormRow } from '@/components/ui/FormGroup';
-import type { ExpenseInput } from '@/repositories/types';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { Money } from '@/components/ui/Money';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Button } from '@/components/ui/Button';
+import { Text } from '@/components/ui/text';
+import type { ExpenseInput, PaymentMethod } from '@/repositories/types';
+import { geistWeights, useTheme } from '@/theme';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -92,8 +93,10 @@ export default function EditExpenseScreen() {
       await services.expenses.edit(expenseId, input);
       toast.show('Expense saved');
       router.back();
+      return true;
     } catch (error: unknown) {
       toast.show(`Could not save expense: ${errMsg(error)}`);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -101,23 +104,28 @@ export default function EditExpenseScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View
+        className="flex-1 bg-background justify-center pt-12"
+        style={{ backgroundColor: colors.bg }}
+      >
+        <SkeletonCard />
+        <SkeletonCard />
       </View>
     );
   }
 
   if (loadError || !expense) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{loadError ?? 'Expense not found'}</Text>
-        <Pressable
-          onPress={() => router.back()}
-          style={[styles.backBtn, { borderColor: colors.separator, backgroundColor: colors.surface }]}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.backBtnLabel, { color: colors.text }]}>Back</Text>
-        </Pressable>
+      <View
+        className="flex-1 bg-background justify-center"
+        style={{ backgroundColor: colors.bg }}
+      >
+        <EmptyState
+          icon="receipt-outline"
+          headline={loadError ?? 'Expense not found'}
+          buttonLabel="Back"
+          onButtonPress={() => router.back()}
+        />
       </View>
     );
   }
@@ -130,75 +138,84 @@ export default function EditExpenseScreen() {
   if (linked) {
     return (
       <View
-        style={[
-          styles.screen,
-          {
-            backgroundColor: colors.bg,
-            paddingTop: Math.max(insets.top, 12),
-          },
-        ]}
+        className="flex-1 bg-background"
+        style={{
+          backgroundColor: colors.bg,
+          paddingTop: Math.max(insets.top, 12),
+        }}
         testID="linked-expense-view"
       >
-        <View style={styles.topBar}>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={styles.cancelLink}
-            testID="linked-expense-back"
+        <View
+          className="h-12 px-4 flex-row items-center border-b border-border/60"
+          style={{ borderBottomColor: colors.separator }}
+        >
+          <View className="w-20 items-start justify-center">
+            <Button
+              variant="link"
+              size="sm"
+              label="Back"
+              onPress={() => router.back()}
+              className="px-0 self-start"
+              testID="linked-expense-back"
+            />
+          </View>
+          <Text
+            numberOfLines={1}
+            className="flex-1 text-center text-[15px] leading-5 font-sans-semibold text-foreground"
+            style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
           >
-            <Text style={[styles.cancelText, { color: colors.link }]}>Back</Text>
-          </Pressable>
-          <Text style={[styles.screenTitle, { color: colors.text }]}>Linked expense</Text>
-          <View style={styles.topBarRightSpacer} />
+            Linked expense
+          </Text>
+          <View className="w-20 items-end justify-center" />
         </View>
 
         <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: Math.max(24, insets.bottom + 16) },
-          ]}
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: 16,
+            paddingBottom: Math.max(24, insets.bottom + 16),
+            gap: 16,
+          }}
         >
-          <View
-            style={[
-              styles.linkedBadge,
-              {
-                backgroundColor: colors.fill,
-                borderColor: colors.separator,
-              },
-            ]}
+          <Card
+            tone="tint"
+            className="p-3.5 flex-row items-center justify-center gap-2"
             testID="linked-commitment-lock"
           >
             <Ionicons name="lock-closed" size={16} color={colors.accent} />
-            <Text style={[styles.linkedBadgeLabel, { color: colors.text }]}>
+            <Text
+              className="text-xs leading-4 font-sans-semibold text-foreground"
+              style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+            >
               Linked to commitment payment
             </Text>
-          </View>
+          </Card>
 
-          <View style={styles.heroBlock}>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.amountSheetText,
-                {
-                  color: colors.text,
-                },
-              ]}
+          <Card className="items-center py-6 px-4 gap-3">
+            <CategoryTile
+              categoryIndex={category?.id}
+              name={category?.name}
+              icon={(category?.icon as keyof typeof Ionicons.glyphMap) || undefined}
+              size={44}
+            />
+            <Money
+              amountInSen={expense.amountSen}
+              size="sheet"
               accessibilityLabel={`Expense amount, ${spokenMoneyLabel(expense.amountSen)}`}
-            >
-              {formatSen(expense.amountSen)}
-            </Text>
-            <View style={styles.categoryHeaderRow}>
-              <CategoryTile categoryIndex={category?.id} name={category?.name} />
-              <Text style={[styles.categoryHeaderText, { color: colors.text }]}>
+            />
+            <View className="flex-row items-center gap-2">
+              <Text
+                className="text-[15px] leading-5 font-sans-semibold text-foreground"
+                style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+              >
                 {category?.name ?? 'Expense'}
               </Text>
+              <Badge variant="secondary" label="Linked" icon="link-outline" />
             </View>
-          </View>
+          </Card>
 
-          <FormGroup style={styles.factsGroup}>
+          <FormGroup>
             <FormRow
               label="Date"
               value={`${formatDayLabel(expense.date)} · ${expense.date}`}
@@ -210,13 +227,17 @@ export default function EditExpenseScreen() {
             <FormRow
               label="Category"
               value={category?.name ?? 'Uncategorized'}
+              isLast={!expense.description}
             />
             {expense.description ? (
               <FormRow label="Note" value={expense.description} isLast />
             ) : null}
           </FormGroup>
 
-          <Text style={[styles.linkedHint, { color: colors.textTertiary }]}>
+          <Text
+            className="text-xs leading-[18px] text-muted-foreground"
+            style={{ color: colors.textTertiary, fontFamily: geistWeights.regular }}
+          >
             This expense was created automatically when you recorded a commitment payment. It cannot be edited directly — manage it in Due instead.
           </Text>
         </ScrollView>
@@ -228,7 +249,7 @@ export default function EditExpenseScreen() {
     amount: formatSenInput(installment ? installment.principalSen : expense.amountSen),
     categoryId: expense.categoryId,
     accountId: expense.accountId ?? undefined,
-    paymentMethod: (expense.paymentMethod as any) ?? 'Others',
+    paymentMethod: (expense.paymentMethod as PaymentMethod) ?? 'Others',
     date: expense.date,
     description: expense.description ?? '',
     installment: installment
@@ -238,48 +259,44 @@ export default function EditExpenseScreen() {
 
   return (
     <View
-      style={[
-        styles.screen,
-        {
-          backgroundColor: colors.bg,
-          paddingTop: Math.max(insets.top, 12),
-        },
-      ]}
+      className="flex-1 bg-background"
+      style={{
+        backgroundColor: colors.bg,
+        paddingTop: Math.max(insets.top, 12),
+      }}
       testID="edit-expense-screen"
     >
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Cancel"
-          style={styles.cancelLink}
-        >
-          <Text style={[styles.cancelText, { color: colors.link }]}>Cancel</Text>
-        </Pressable>
-
+      <View
+        className="h-12 px-4 flex-row items-center border-b border-border/60"
+        style={{ borderBottomColor: colors.separator }}
+      >
+        <View className="w-20 items-start justify-center">
+          <Button
+            variant="link"
+            size="sm"
+            label="Cancel"
+            onPress={() => router.back()}
+            className="px-0 self-start"
+            testID="edit-expense-cancel"
+          />
+        </View>
         <Text
           numberOfLines={1}
-          style={[
-            styles.screenTitle,
-            {
-              color: colors.text,
-            },
-          ]}
+          className="flex-1 text-center text-[15px] leading-5 font-sans-semibold text-foreground"
+          style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
         >
           Edit expense
         </Text>
-
-        <View style={styles.topBarRightSpacer} />
+        <View className="w-20 items-end justify-center" />
       </View>
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(24, insets.bottom + 16) },
-        ]}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAwareScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: Math.max(24, insets.bottom + 16),
+          flexGrow: 1,
+        }}
       >
         <ExpenseForm
           categories={categories}
@@ -299,124 +316,7 @@ export default function EditExpenseScreen() {
             setCategories((prev) => prev.filter((c) => c.id !== id));
           }}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  topBar: {
-    height: 48,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cancelLink: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  cancelText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  screenTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    textAlign: 'center',
-  },
-  topBarRightSpacer: {
-    width: 60,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    gap: 16,
-    flexGrow: 1,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    marginBottom: 16,
-  },
-  backBtn: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  backBtnLabel: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  linkedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  linkedBadgeLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  heroBlock: {
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
-  },
-  amountSheetText: {
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.68,
-    fontVariant: tabularNumsVariant,
-    textAlign: 'center',
-  },
-  categoryHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  categoryHeaderText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  factsGroup: {
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  linkedHint: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-  },
-});

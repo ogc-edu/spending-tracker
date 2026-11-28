@@ -1,24 +1,19 @@
 /**
- * CalendarGrid (plan 016 follow-up) — the REUSABLE month-grid calendar:
+ * CalendarGrid (plan 016 follow-up) — the reusable month-grid calendar:
  * weekday header (Monday-first, plan 006) + responsive day cells. Consumed
- * by CalendarSheet (and any future inline picker — e.g. a committed date
- * range). Pure presentation + the exported `monthGrid` math; no modal, no
- * navigation chrome (the owner provides those).
- *
- * Responsive sizing: cells are `width: 100/7%` + aspectRatio 1 — the grid
- * ALWAYS fits its parent's width (the earlier fixed-pixel DAY_SIZE broke on
- * narrow phones, spilling a full-page-wide grid with a few stray day
- * numbers). Days outside [minDate, maxDate] are disabled (ISO strings
- * compare lexicographically — no Date math needed for bounds).
+ * by CalendarSheet (and any future inline picker). Pure presentation +
+ * the exported `monthGrid` math; no modal, no navigation chrome.
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, typography, useTheme } from '@/theme';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, useTheme } from '@/theme';
 import { daysInMonth, formatMonthLabel, todayLocal } from '@/utils/dates';
 
 export const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
 /** One column's width share — 7 columns → 100/7%. */
-const COLUMN_WIDTH = `${100 / 7}%`;
+const COLUMN_WIDTH = `${100 / 7}%` as const;
 
 /**
  * The month grid as a flat `YYYY-MM-DD` array with null leading/trailing
@@ -65,25 +60,47 @@ export function CalendarGrid({ year, month, value, minDate, maxDate, onSelect }:
 
   return (
     <View>
-      <View style={styles.weekRow}>
+      <View className="flex-row mb-1">
         {WEEKDAY_LABELS.map((label) => (
-          <Text key={label} style={[styles.weekLabel, { color: colors.textSecondary }]}>
+          <Text
+            key={label}
+            className="text-center text-xs leading-4 font-sans-bold text-muted-foreground"
+            style={{
+              width: COLUMN_WIDTH,
+              color: colors.textSecondary,
+              fontFamily: geistWeights.bold,
+            }}
+          >
             {label}
           </Text>
         ))}
       </View>
-      <View style={styles.grid}>
+      <View className="flex-row flex-wrap">
         {cells.map((iso, index) =>
           iso === null ? (
-            <View key={`blank-${index}`} style={styles.dayCell} />
+            <View
+              key={`blank-${index}`}
+              className="min-h-[44px] items-center justify-center rounded-full"
+              style={{ width: COLUMN_WIDTH, aspectRatio: 1, minHeight: 44 }}
+            />
           ) : (
             <Pressable
               key={iso}
               onPress={() => onSelect(iso)}
               disabled={isDisabled(iso)}
+              className={cn(
+                'min-h-[44px] items-center justify-center rounded-full',
+                isToday(iso) && 'border-[1.5px] border-primary',
+                isSelected(iso) && 'bg-primary',
+              )}
               style={[
-                styles.dayCell,
-                isToday(iso) && [styles.dayToday, { borderColor: colors.accent }],
+                {
+                  width: COLUMN_WIDTH,
+                  aspectRatio: 1,
+                  minHeight: 44,
+                  borderRadius: 9999,
+                },
+                isToday(iso) && { borderWidth: 1.5, borderColor: colors.accent },
                 isSelected(iso) && { backgroundColor: colors.daySelectedBg },
               ]}
               accessibilityRole="button"
@@ -92,12 +109,34 @@ export function CalendarGrid({ year, month, value, minDate, maxDate, onSelect }:
               testID={`calendar-day-${iso}`}
             >
               <Text
+                className={cn(
+                  'text-[15px] leading-5',
+                  isToday(iso) || isSelected(iso)
+                    ? 'font-sans-bold'
+                    : isDisabled(iso)
+                      ? 'font-sans'
+                      : 'font-sans-semibold',
+                )}
                 style={[
-                  styles.dayText,
-                  { color: colors.text },
-                  isToday(iso) && [styles.dayTextBold, { color: colors.accent }],
-                  isSelected(iso) && [styles.dayTextBold, { color: colors.onDaySelected }],
-                  isDisabled(iso) && [styles.dayTextDisabled, { color: colors.handle }],
+                  {
+                    color: colors.text,
+                    fontFamily: geistWeights.semiBold,
+                  },
+                  isToday(iso) && {
+                    color: colors.accent,
+                    fontFamily: geistWeights.bold,
+                    fontWeight: '700',
+                  },
+                  isSelected(iso) && {
+                    color: colors.onDaySelected,
+                    fontFamily: geistWeights.bold,
+                    fontWeight: '700',
+                  },
+                  isDisabled(iso) && {
+                    color: colors.handle,
+                    fontFamily: geistWeights.regular,
+                    fontWeight: '400',
+                  },
                 ]}
               >
                 {Number(iso.slice(8, 10))}
@@ -109,21 +148,3 @@ export function CalendarGrid({ year, month, value, minDate, maxDate, onSelect }:
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  weekRow: { flexDirection: 'row', marginBottom: spacing.xs },
-  weekLabel: { width: COLUMN_WIDTH, textAlign: 'center', fontSize: typography.caption, fontWeight: '700' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  dayCell: {
-    width: COLUMN_WIDTH,
-    aspectRatio: 1,
-    minHeight: 44, // touch target floor (plan 016 a11y)
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.full,
-  },
-  dayToday: { borderWidth: 1.5 },
-  dayText: { fontSize: typography.body, fontWeight: '600' },
-  dayTextBold: { fontWeight: '700' },
-  dayTextDisabled: { fontWeight: '400' },
-});

@@ -1,13 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@/auth/AuthProvider';
@@ -17,7 +9,12 @@ import { AccountService } from '@/services/AccountService';
 import { CategoryService } from '@/services/CategoryService';
 import { ExpenseService } from '@/services/ExpenseService';
 import { ExpenseForm } from '@/components/ExpenseForm';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
 import { useToast } from '@/components/ToastProvider';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Button } from '@/components/ui/Button';
+import { Text } from '@/components/ui/text';
 import { useUiStore } from '@/store/uiStore';
 import { todayLocal } from '@/utils/dates';
 import type { ExpenseInput } from '@/repositories/types';
@@ -74,12 +71,13 @@ export default function NewExpenseScreen() {
     setSubmitting(true);
     try {
       await services.expenses.create(input);
-      // Fast entry: remember last-used picks
       useUiStore.getState().setLastUsed(input.categoryId, input.accountId);
       toast.show('Expense saved');
       router.back();
+      return true;
     } catch (error: unknown) {
       toast.show(`Could not add expense: ${errMsg(error)}`);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -87,59 +85,64 @@ export default function NewExpenseScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View
+        className="flex-1 bg-background justify-center pt-12"
+        style={{ backgroundColor: colors.bg }}
+      >
+        <SkeletonCard />
+        <SkeletonCard />
       </View>
     );
   }
 
+  const header = (
+    <View
+      className="h-12 px-4 flex-row items-center border-b border-border/60"
+      style={{ borderBottomColor: colors.separator }}
+    >
+      <View className="w-20 items-start justify-center">
+        <Button
+          variant="link"
+          size="sm"
+          label="Cancel"
+          onPress={() => router.back()}
+          className="px-0 self-start"
+          testID="new-expense-cancel"
+        />
+      </View>
+      <Text
+        numberOfLines={1}
+        className="flex-1 text-center text-[15px] leading-5 font-sans-semibold text-foreground"
+        style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+      >
+        New expense
+      </Text>
+      <View className="w-20 items-end justify-center" />
+    </View>
+  );
+
   if (accounts.length === 0) {
     return (
       <View
-        style={[
-          styles.screen,
-          {
-            backgroundColor: colors.bg,
-            paddingTop: Math.max(insets.top, 12),
-          },
-        ]}
+        className="flex-1 bg-background"
+        style={{
+          backgroundColor: colors.bg,
+          paddingTop: Math.max(insets.top, 12),
+        }}
         testID="new-expense-screen"
       >
-        <View style={styles.topBar}>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            style={styles.cancelLink}
-          >
-            <Text style={[styles.cancelText, { color: colors.link }]}>Cancel</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={[styles.screenTitle, { color: colors.text }]}>
-            New expense
-          </Text>
-          <View style={styles.topBarRightSpacer} />
-        </View>
-
-        <View style={styles.center}>
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>No accounts yet</Text>
-          <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
-            Add an account in Settings → Accounts before recording expenses — every expense adjusts its account balance.
-          </Text>
-          <Pressable
-            onPress={() => {
+        {header}
+        <View className="flex-1 justify-center">
+          <EmptyState
+            icon="wallet-outline"
+            headline="No accounts yet"
+            caption="Add an account in Settings → Accounts before recording expenses — every expense adjusts its account balance."
+            buttonLabel="Go to Settings"
+            onButtonPress={() => {
               router.back();
               router.push('/(tabs)/settings');
             }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Go to Settings"
-            style={[styles.settingsButton, { backgroundColor: colors.accent }]}
-          >
-            <Text style={[styles.settingsButtonText, { color: colors.onAccent }]}>
-              Go to Settings
-            </Text>
-          </Pressable>
+          />
         </View>
       </View>
     );
@@ -154,58 +157,22 @@ export default function NewExpenseScreen() {
 
   return (
     <View
-      style={[
-        styles.screen,
-        {
-          backgroundColor: colors.bg,
-          paddingTop: Math.max(insets.top, 12),
-        },
-      ]}
+      className="flex-1 bg-background"
+      style={{
+        backgroundColor: colors.bg,
+        paddingTop: Math.max(insets.top, 12),
+      }}
       testID="new-expense-screen"
     >
-      {/* Top Modal Navigation Bar */}
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Cancel"
-          style={styles.cancelLink}
-        >
-          <Text
-            style={[
-              styles.cancelText,
-              {
-                color: colors.link,
-              },
-            ]}
-          >
-            Cancel
-          </Text>
-        </Pressable>
+      {header}
 
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.screenTitle,
-            {
-              color: colors.text,
-            },
-          ]}
-        >
-          New expense
-        </Text>
-
-        <View style={styles.topBarRightSpacer} />
-      </View>
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(24, insets.bottom + 16) },
-        ]}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAwareScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: Math.max(24, insets.bottom + 16),
+          flexGrow: 1,
+        }}
       >
         <ExpenseForm
           categories={categories}
@@ -225,81 +192,7 @@ export default function NewExpenseScreen() {
             setCategories((prev) => prev.filter((c) => c.id !== id));
           }}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  topBar: {
-    height: 48,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cancelLink: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  cancelText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  screenTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    textAlign: 'center',
-  },
-  topBarRightSpacer: {
-    width: 60,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    flexGrow: 1,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    marginBottom: 8,
-  },
-  emptyBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: geistWeights.regular,
-    textAlign: 'center',
-  },
-  settingsButton: {
-    marginTop: 20,
-    height: 44,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  settingsButtonText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-});

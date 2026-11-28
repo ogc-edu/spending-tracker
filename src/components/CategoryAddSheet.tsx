@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { geistWeights, useTheme } from '@/theme';
-import { CATEGORY_ICON_CHOICES } from './categoryMeta';
-import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/input';
+import { Sheet } from '@/components/ui/Sheet';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
+import { geistWeights, useTheme } from '@/theme';
+import { CATEGORY_ICON_CHOICES } from './categoryMeta';
 
 export interface CategoryAddSheetProps {
   visible: boolean;
@@ -61,18 +63,23 @@ export function CategoryAddSheet({ visible, onSave, onCancel }: CategoryAddSheet
       closeLabel="Close"
       cardTestID="category-add-sheet"
     >
-      <Text style={[styles.label, { color: colors.text }]} nativeID="category-add-label-name">
+      <Text
+        className="text-sm leading-[18px] font-sans-semibold text-foreground mt-3 mb-1.5"
+        style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+        nativeID="category-add-label-name"
+      >
         Name
       </Text>
       <Input
-        style={[
-          styles.input,
-          {
-            color: colors.text,
-            backgroundColor: colors.fill,
-            borderColor: error ? colors.danger : colors.separator,
-          },
-        ]}
+        className={cn(
+          'bg-secondary',
+          error ? 'border-destructive' : 'border-border',
+        )}
+        style={{
+          color: colors.text,
+          backgroundColor: colors.fill,
+          borderColor: error ? colors.danger : colors.separator,
+        }}
         value={name}
         onChangeText={setName}
         placeholder="e.g. Pets"
@@ -85,26 +92,40 @@ export function CategoryAddSheet({ visible, onSave, onCancel }: CategoryAddSheet
         testID="category-add-name"
       />
       {error ? (
-        <Text style={[styles.fieldError, { color: colors.danger }]} testID="category-add-error">
+        <Text
+          className="mt-1 text-xs leading-4 text-destructive"
+          style={{ color: colors.danger, fontFamily: geistWeights.regular }}
+          testID="category-add-error"
+        >
           {error}
         </Text>
       ) : null}
 
-      <Text style={[styles.label, { color: colors.text }]}>Icon</Text>
-      <View style={styles.iconGrid}>
+      <Text
+        className="text-sm leading-[18px] font-sans-semibold text-foreground mt-4 mb-2"
+        style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+      >
+        Icon
+      </Text>
+      <View className="flex-row flex-wrap gap-2 mb-4">
         {CATEGORY_ICON_CHOICES.map((choice) => {
           const selected = icon === choice;
           return (
             <Pressable
               key={choice}
               onPress={() => setIcon(choice)}
-              style={[
-                styles.iconCell,
-                {
-                  backgroundColor: selected ? colors.accent : colors.fill,
-                  borderColor: selected ? colors.accent : colors.separator,
-                },
-              ]}
+              className={cn(
+                'w-11 h-11 min-w-[44px] min-h-[44px] rounded-[10px] border items-center justify-center',
+                selected
+                  ? 'bg-primary border-primary'
+                  : 'bg-secondary border-border',
+              )}
+              style={{
+                width: 44,
+                height: 44,
+                backgroundColor: selected ? colors.accent : colors.fill,
+                borderColor: selected ? colors.accent : colors.separator,
+              }}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={`${choice} icon${selected ? ', selected' : ''}`}
@@ -120,7 +141,7 @@ export function CategoryAddSheet({ visible, onSave, onCancel }: CategoryAddSheet
         })}
       </View>
 
-      <View style={styles.buttonRow}>
+      <View className="gap-2 mt-2 pb-2">
         <Button
           label="Save category"
           variant="primary"
@@ -140,48 +161,3 @@ export function CategoryAddSheet({ visible, onSave, onCancel }: CategoryAddSheet
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  label: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    marginBottom: 6,
-    marginTop: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    minHeight: 48,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    fontSize: 14,
-    fontFamily: geistWeights.regular,
-  },
-  fieldError: {
-    marginTop: 4,
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  iconGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 16,
-  },
-  iconCell: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonRow: {
-    gap: 8,
-    marginTop: 8,
-    paddingBottom: 8,
-  },
-});

@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Pressable,
-  StyleSheet,
-  Text,
+  ScrollView,
   TextInput,
   View,
 } from 'react-native';
@@ -13,6 +12,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { z } from 'zod';
 import type { Account, Category, Expense } from '@/db/schema';
 import { billCycleForDate, monthShift, splitInstallment, type InstallmentPart } from '@/engine/creditBills';
+import { accountHasDerivedBills, resolvePaymentCommitment } from '@/engine/paymentCommitment';
+import { balanceEffectFor } from '@/services/ExpenseService';
+import { PAYMENT_METHODS, type ExpenseInput, type PaymentMethod } from '@/repositories/types';
 import { DATE_RE, isValidDateStr, todayLocal, toLocalDateString } from '@/utils/dates';
 import {
   formatSen,
@@ -21,20 +23,28 @@ import {
   senFromInputText,
   senFromMoneyString,
 } from '@/utils/money';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { haptics } from '@/utils/haptics';
+import {
+  accountShades,
+  geistWeights,
+  tabularNumsVariant,
+  useTheme,
+} from '@/theme';
+import { cn } from '@/lib/utils';
 import { CategoryAddSheet } from './CategoryAddSheet';
 import { CalendarSheet } from './CalendarSheet';
 import { ConfirmSheet } from './ConfirmSheet';
+import { Badge } from '@/components/ui/Badge';
+import { Card, CardLabel } from '@/components/ui/Card';
+import { CategoryChip } from '@/components/ui/CategoryChip';
 import { Chip } from '@/components/ui/Chip';
-import { FormGroup } from '@/components/ui/FormGroup';
+import { Input } from '@/components/ui/input';
 import { OptionTile } from '@/components/ui/OptionTile';
-import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { Button } from '@/components/ui/Button';
 import { Stepper } from '@/components/ui/Stepper';
 import { Switch } from '@/components/ui/Switch';
+import { Text } from '@/components/ui/text';
 import { useKeyboardAwareFocus } from '@/components/KeyboardAwareScrollView';
-import { haptics } from '@/utils/haptics';
-import { PAYMENT_METHODS, type ExpenseInput, type PaymentMethod } from '@/repositories/types';
-import { accountHasDerivedBills, resolvePaymentCommitment } from '@/engine/paymentCommitment';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -133,7 +143,8 @@ export interface ExpenseFormProps {
     installment?: { months: number; monthlyRateBp: number };
   };
   submitLabel?: string;
-  onSubmit(input: ExpenseInput): Promise<void>;
+  /** Resolve `false` when the save failed; any other result counts as success (haptic). */
+  onSubmit(input: ExpenseInput): Promise<void | boolean>;
   submitting: boolean;
   onCancel(): void;
   onCreateCategory(name: string, icon: string): Promise<Category>;
@@ -178,6 +189,7 @@ export function ExpenseForm({
   const selectedAccount = accounts.find((a) => a.id === watched.accountId);
   const isCredit =
     selectedAccount?.type === 'credit_card' || selectedAccount?.type === 'paylater';
+  const shades = accountShades(accounts);
 
   // Credit installment split state
   const [splitEnabled, setSplitEnabled] = useState<boolean>(
@@ -265,6 +277,25 @@ export function ExpenseForm({
     landingFootnote = 'Lands in next bills · last part absorbs rounding';
   }
 
+  // Projected balance computation
+  const effectiveAmountSen =
+    isCredit && splitEnabled && splitResult.totalPayableSen > 0
+      ? splitResult.totalPayableSen
+      : sen;
+  const projectedBalanceSen = selectedAccount
+    ? selectedAccount.balanceSen + balanceEffectFor(selectedAccount, effectiveAmountSen)
+    : null;
+  const isOverdrawn = Boolean(
+    selectedAccount && !isCredit && projectedBalanceSen !== null && projectedBalanceSen < 0,
+  );
+  const isDepleted = Boolean(
+    selectedAccount &&
+      !isCredit &&
+      effectiveAmountSen > 0 &&
+      projectedBalanceSen !== null &&
+      projectedBalanceSen === 0,
+  );
+
   const CORE_CATEGORY_ORDER = [
     'Food',
     'Groceries',
@@ -310,33 +341,50 @@ export function ExpenseForm({
       payload.installment = installment;
     }
 
-    void onSubmit(payload);
+    void Promise.resolve(onSubmit(payload)).then((ok) => {
+      if (ok !== false) haptics.paymentSuccess();
+    });
   };
 
+  const todayIso = todayLocal();
+  const yesterdayIso = yesterdayLocal();
+
   return (
-    <View style={styles.container} testID="expense-form">
-      {/* 1. AMOUNT SECTION */}
+    <View className="flex-1 gap-4" testID="expense-form">
+      {/* 1. HERO AMOUNT CARD */}
       <Controller
         control={control}
         name="amount"
         render={({ field: { value, onChange }, fieldState: { error } }) => (
-          <View style={styles.amountSection} testID="money-input">
-            <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
-              Amount
-            </Text>
+          <Card
+            testID="money-input"
+            className={cn(
+              'items-center py-5 px-4 gap-2',
+              focused && !error && 'border-primary',
+              error && 'border-destructive',
+            )}
+            style={
+              focused && !error
+                ? { borderColor: colors.accent }
+                : error
+                  ? { borderColor: colors.danger }
+                  : undefined
+            }
+          >
+            <CardLabel>Amount</CardLabel>
             <Pressable
               onPress={() => inputRef.current?.focus()}
-              style={styles.amountHeroRow}
+              className="flex-row items-baseline justify-center gap-1 mt-0.5 min-h-[52px]"
               accessibilityRole="button"
               accessibilityLabel={`Amount in ringgit, RM${amountDisplay}`}
             >
               <Text
-                style={[
-                  styles.amountPrefix,
-                  {
-                    color: colors.textTertiary,
-                  },
-                ]}
+                className="text-[22px] leading-7 font-sans-semibold tabular-nums text-muted-foreground"
+                style={{
+                  color: colors.textTertiary,
+                  fontFamily: geistWeights.semiBold,
+                  fontVariant: tabularNumsVariant,
+                }}
               >
                 RM
               </Text>
@@ -344,25 +392,30 @@ export function ExpenseForm({
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
-                style={[
-                  styles.amountHeroText,
-                  {
-                    color: colors.text,
-                  },
-                ]}
+                className={cn(
+                  'text-[44px] leading-[52px] font-sans-bold tracking-tight tabular-nums',
+                  sen === 0 ? 'text-muted-foreground' : 'text-foreground',
+                )}
+                style={{
+                  color: sen === 0 ? colors.textSecondary : colors.text,
+                  fontFamily: geistWeights.bold,
+                  fontVariant: tabularNumsVariant,
+                  letterSpacing: -0.88,
+                }}
                 testID="amount-display"
               >
                 {amountDisplay}
               </Text>
               {focused ? (
                 <Animated.View
-                  style={[
-                    styles.caret,
-                    {
-                      backgroundColor: colors.accent,
-                      opacity: caretOpacity,
-                    },
-                  ]}
+                  style={{
+                    width: 2.5,
+                    height: 38,
+                    marginLeft: 2,
+                    borderRadius: 1.5,
+                    backgroundColor: colors.accent,
+                    opacity: caretOpacity,
+                  }}
                   accessibilityElementsHidden
                   importantForAccessibility="no"
                   testID="amount-caret"
@@ -373,7 +426,7 @@ export function ExpenseForm({
             {/* Hidden TextInput for POS typing */}
             <TextInput
               ref={inputRef}
-              style={styles.hiddenInput}
+              style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
               keyboardType="number-pad"
               inputMode="numeric"
               value={String(sen)}
@@ -394,79 +447,106 @@ export function ExpenseForm({
               testID="expense-form-amount"
             />
 
+            {selectedAccount && projectedBalanceSen !== null ? (
+              <Badge
+                variant={isOverdrawn ? 'destructive' : isDepleted ? 'warning' : 'secondary'}
+                icon={isOverdrawn ? 'alert-circle-outline' : 'wallet-outline'}
+                className="self-center mt-1"
+                label={`${selectedAccount.name}${isCredit ? ' owed' : ''}: ${formatSen(selectedAccount.balanceSen)} → ${formatSen(projectedBalanceSen)}`}
+                testID="projected-balance-chip"
+              />
+            ) : null}
+
             {error ? (
-              <Text style={[styles.fieldError, { color: colors.danger }]}>
+              <Text
+                className="text-xs leading-4 text-destructive text-center mt-1"
+                style={{ color: colors.danger }}
+              >
                 {error.message}
               </Text>
             ) : null}
-          </View>
+          </Card>
         )}
       />
 
-      {/* 2. CATEGORY SECTION */}
+      {/* 2. CATEGORY MATRIX */}
       <Controller
         control={control}
         name="categoryId"
         render={({ field: { value, onChange }, fieldState: { error } }) => (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              Category
-            </Text>
-            <View style={styles.categoryWrap} testID="category-matrix">
-              {visibleCategories.map((category) => {
-                const isSelected = value === category.id;
-                const isProtected = category.name.trim().toLowerCase() === 'debt / repayment';
-                const armed = !isProtected && armedDelete?.id === category.id;
-                return (
-                  <View key={category.id} style={styles.chipWrapper}>
-                    <Chip
-                      label={category.name}
-                      selected={isSelected}
-                      onPress={() => {
-                        if (armed) {
-                          setArmedDelete(null);
-                          return;
+          <View className="gap-2">
+            <CardLabel className="px-0.5">Category</CardLabel>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingRight: 4 }}
+              testID="category-matrix"
+            >
+              <View className="gap-2">
+                {[0, 1].map((row) => (
+                  <View key={row} className="flex-row gap-2">
+                    {[...visibleCategories.map((c) => ({ kind: 'cat' as const, c })), { kind: 'add' as const }]
+                      .filter((_, i) => i % 2 === row)
+                      .map((entry) => {
+                        if (entry.kind === 'add') {
+                          return (
+                            <CategoryChip
+                              key="add"
+                              label="+ Add"
+                              dashed
+                              icon="add-circle-outline"
+                              onPress={() => setAddOpen(true)}
+                              testID="expense-form-category-add"
+                            />
+                          );
                         }
-                        haptics.categorySelect();
-                        onChange(category.id);
-                      }}
-                      onLongPress={() => {
-                        if (isProtected) return;
-                        setArmedDelete(armed ? null : category);
-                      }}
-                      delayLongPress={450}
-                      testID={`expense-form-category-${category.id}`}
-                    />
-                    {armed ? (
-                      <Pressable
-                        onPress={() => setConfirmDelete(category)}
-                        style={[
-                          styles.deleteBadge,
-                          {
-                            backgroundColor: colors.danger,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Delete ${category.name}`}
-                        testID={`expense-form-category-delete-${category.id}`}
-                      >
-                        <Ionicons name="remove" size={14} color={colors.onAccent} />
-                      </Pressable>
-                    ) : null}
+                        const category = entry.c;
+                        const isSelected = value === category.id;
+                        const isProtected = category.name.trim().toLowerCase() === 'debt / repayment';
+                        const armed = !isProtected && armedDelete?.id === category.id;
+                        return (
+                          <View key={category.id} className="relative">
+                            <CategoryChip
+                              label={category.name}
+                              categoryId={category.id}
+                              icon={category.icon}
+                              selected={isSelected}
+                              onPress={() => {
+                                if (armed) {
+                                  setArmedDelete(null);
+                                  return;
+                                }
+                                haptics.categorySelect();
+                                onChange(category.id);
+                              }}
+                              onLongPress={() => {
+                                if (isProtected) return;
+                                setArmedDelete(armed ? null : category);
+                              }}
+                              delayLongPress={450}
+                              testID={`expense-form-category-${category.id}`}
+                            />
+                            {armed ? (
+                              <Pressable
+                                onPress={() => setConfirmDelete(category)}
+                                className="absolute -top-1 -right-1 w-6 h-6 rounded-full items-center justify-center z-10 bg-destructive"
+                                style={{ backgroundColor: colors.danger }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Delete ${category.name}`}
+                                testID={`expense-form-category-delete-${category.id}`}
+                              >
+                                <Ionicons name="remove" size={14} color={colors.onAccent} />
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        );
+                      })}
                   </View>
-                );
-              })}
-
-              {/* Add category (+) chip */}
-              <Chip
-                label="+ Add"
-                selected={false}
-                onPress={() => setAddOpen(true)}
-                testID="expense-form-category-add"
-              />
-            </View>
+                ))}
+              </View>
+            </ScrollView>
             {error ? (
-              <Text style={[styles.fieldError, { color: colors.danger }]}>
+              <Text className="text-xs leading-4 text-destructive" style={{ color: colors.danger }}>
                 {error.message}
               </Text>
             ) : null}
@@ -474,373 +554,443 @@ export function ExpenseForm({
         )}
       />
 
-      {/* 3. PAID WITH (ACCOUNTS) SECTION */}
-      <Controller
-        control={control}
-        name="accountId"
-        render={({ field: { value, onChange }, fieldState: { error } }) => (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              Paid with Wallet
-            </Text>
-            <View style={styles.accountsGrid}>
-              {accounts.map((acc) => {
-                const isSelected = value === acc.id;
-                return (
-                  <View key={acc.id} style={styles.accountCell}>
+      {/* 3. WALLET & PAYMENT METHOD CARD */}
+      <Card className="p-4 gap-3.5">
+        <Controller
+          control={control}
+          name="accountId"
+          render={({ field: { value, onChange }, fieldState: { error } }) => (
+            <View className="gap-2">
+              <CardLabel>Paid with Wallet</CardLabel>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ gap: 8 }}
+              >
+                {accounts.map((acc) => {
+                  const isSelected = value === acc.id;
+                  return (
                     <OptionTile
+                      key={acc.id}
                       name={acc.name}
-                      kind={formatAccountKind(acc.type)}
+                      kind={`${formatAccountKind(acc.type)} · ${formatSen(acc.balanceSen)}`}
                       accountType={acc.type as never}
+                      shade={shades.get(acc.id)}
                       selected={isSelected}
                       onPress={() => {
                         haptics.categorySelect();
                         onChange(acc.id);
                       }}
+                      style={{ minWidth: 160 }}
                       testID={`account-pill-${acc.id}`}
                     />
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </ScrollView>
+              {error ? (
+                <Text className="text-xs leading-4 text-destructive" style={{ color: colors.danger }}>
+                  {error.message}
+                </Text>
+              ) : null}
             </View>
-            {error ? (
-              <Text style={[styles.fieldError, { color: colors.danger }]}>
-                {error.message}
-              </Text>
-            ) : null}
-          </View>
-        )}
-      />
+          )}
+        />
 
-      {/* 4. PAYMENT METHOD SECTION */}
-      <Controller
-        control={control}
-        name="paymentMethod"
-        render={({ field: { value, onChange } }) => {
-          const selectedMethod = value ?? 'Others';
-          // Mirrors ExpenseService: a credit account with a cycle bills it itself.
-          const target = accountHasDerivedBills(selectedAccount)
-            ? null
-            : resolvePaymentCommitment(watched.date || todayLocal(), selectedMethod);
-          return (
-            <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-                Payment method
+        <View
+          className="border-t border-border pt-3.5 gap-2"
+          style={{ borderTopColor: colors.separator }}
+        >
+          <Controller
+            control={control}
+            name="paymentMethod"
+            render={({ field: { value, onChange } }) => {
+              const selectedMethod = value ?? 'Others';
+              const target = accountHasDerivedBills(selectedAccount)
+                ? null
+                : resolvePaymentCommitment(watched.date || todayLocal(), selectedMethod);
+
+              return (
+                <View className="gap-2">
+                  <CardLabel>Payment method</CardLabel>
+                  <View
+                    className="flex-row items-center rounded-xl border border-border bg-secondary p-1 gap-1"
+                    style={{
+                      backgroundColor: colors.segmentTrack,
+                      borderColor: colors.separator,
+                    }}
+                  >
+                    {PAYMENT_METHODS.map((method) => {
+                      const isSelected = selectedMethod === method;
+                      return (
+                        <Pressable
+                          key={method}
+                          onPress={() => {
+                            haptics.categorySelect();
+                            onChange(method);
+                          }}
+                          className={cn(
+                            'flex-1 min-h-[44px] items-center justify-center rounded-lg border px-2',
+                            isSelected
+                              ? 'bg-card border-border-strong'
+                              : 'bg-transparent border-transparent',
+                          )}
+                          style={{
+                            minHeight: 44,
+                            backgroundColor: isSelected ? colors.segmentThumb : 'transparent',
+                            borderColor: isSelected ? colors.separatorStrong : 'transparent',
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={method}
+                          accessibilityState={{ selected: isSelected }}
+                          testID={`payment-method-${method.replace(/\s+/g, '-')}`}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            className={cn(
+                              'text-[13px] leading-[18px] text-center',
+                              isSelected
+                                ? 'font-sans-semibold text-foreground'
+                                : 'font-sans-medium text-muted-foreground',
+                            )}
+                            style={{
+                              color: isSelected ? colors.text : colors.textSecondary,
+                              fontFamily: isSelected ? geistWeights.semiBold : geistWeights.medium,
+                            }}
+                          >
+                            {method}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {target ? (
+                    <View
+                      className="flex-row items-center gap-2.5 p-3 rounded-xl border border-primary/25 bg-primary/10 mt-1"
+                      style={{
+                        backgroundColor: colors.selectedBg,
+                        borderColor: colors.accent,
+                      }}
+                      testID="payment-commitment-preview"
+                    >
+                      <Ionicons name="calendar-outline" size={16} color={colors.accent} />
+                      <View className="flex-1 gap-0.5">
+                        <Text
+                          className="text-[13px] leading-[17px] font-sans-medium text-foreground"
+                          style={{ color: colors.text, fontFamily: geistWeights.medium }}
+                        >
+                          Statement cutoff 21st · Routes to{' '}
+                          <Text
+                            className="font-sans-bold text-primary"
+                            style={{ color: colors.accent, fontFamily: geistWeights.bold }}
+                          >
+                            {target.commitmentName}
+                          </Text>
+                        </Text>
+                        <Text
+                          className="text-xs leading-4 text-muted-foreground tabular-nums"
+                          style={{ color: colors.textSecondary, fontVariant: tabularNumsVariant }}
+                        >
+                          Due {formatDisplayDate(target.dueDate)} · Adds RM {amountDisplay}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            }}
+          />
+        </View>
+      </Card>
+
+      {/* 4. CREDIT SPLIT BLOCK (Only when account is credit_card or paylater) */}
+      {isCredit ? (
+        <Card className="p-4 gap-3">
+          <View className="flex-row items-center justify-between min-h-[48px] gap-3">
+            <View className="flex-1 gap-0.5">
+              <Text
+                className="text-sm leading-[18px] font-sans-semibold text-foreground"
+                style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+              >
+                Split into months
               </Text>
-              <View style={styles.paymentMethodRow}>
-                {PAYMENT_METHODS.map((method) => {
-                  const isSelected = selectedMethod === method;
+              <Text
+                className="text-xs leading-4 text-muted-foreground"
+                style={{ color: colors.textTertiary }}
+              >
+                Each part lands in a later bill
+              </Text>
+            </View>
+            <Switch
+              value={splitEnabled}
+              onValueChange={(val) => {
+                haptics.categorySelect();
+                setSplitEnabled(val);
+              }}
+              accessibilityLabel="Split into months"
+              testID="split-switch"
+            />
+          </View>
+
+          {splitEnabled ? (
+            <View className="gap-3 pt-1">
+              {/* Quick Month options: 3 / 6 / 12 mo */}
+              <View className="flex-row gap-2">
+                {[3, 6, 12].map((m) => {
+                  const isSelected = splitMonths === m;
                   return (
                     <Pressable
-                      key={method}
+                      key={m}
                       onPress={() => {
                         haptics.categorySelect();
-                        onChange(method);
+                        setSplitMonths(m);
                       }}
-                      style={[
-                        styles.paymentMethodChip,
-                        {
-                          backgroundColor: isSelected ? colors.accent : colors.fillStrong,
-                          borderColor: isSelected ? colors.accent : colors.chipBorder,
-                        },
-                      ]}
+                      className={cn(
+                        'flex-1 min-h-[44px] rounded-xl border items-center justify-center',
+                        isSelected ? 'bg-primary border-primary' : 'bg-secondary border-border',
+                      )}
+                      style={{
+                        minHeight: 44,
+                        backgroundColor: isSelected ? colors.accent : colors.fillStrong,
+                        borderColor: isSelected ? colors.accent : colors.separator,
+                      }}
                       accessibilityRole="button"
-                      accessibilityLabel={method}
                       accessibilityState={{ selected: isSelected }}
-                      testID={`payment-method-${method.replace(/\s+/g, '-')}`}
+                      testID={`split-months-${m}`}
                     >
                       <Text
-                        style={[
-                          styles.paymentMethodChipText,
-                          {
-                            color: isSelected ? colors.onAccent : colors.text,
-                            fontWeight: isSelected ? '600' : '400',
-                          },
-                        ]}
+                        className={cn(
+                          'text-sm leading-[18px] font-sans-semibold',
+                          isSelected ? 'text-primary-foreground' : 'text-foreground',
+                        )}
+                        style={{
+                          color: isSelected ? colors.onAccent : colors.text,
+                          fontFamily: geistWeights.semiBold,
+                        }}
                       >
-                        {method}
+                        {m} mo
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
 
-              {/* Dynamic statement cutoff & destination commitment preview banner */}
-              {target ? (
-                <View
-                  style={[
-                    styles.commitmentPreviewBanner,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.chipBorder,
-                    },
-                  ]}
-                  testID="payment-commitment-preview"
-                >
-                  <Ionicons name="calendar-outline" size={16} color={colors.accent} />
-                  <View style={styles.previewTextContainer}>
-                    <Text style={[styles.previewTitle, { color: colors.text }]}>
-                      Statement cutoff 21st · Routes to{' '}
-                      <Text style={{ fontWeight: '700', color: colors.accent }}>
-                        {target.commitmentName}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.previewSubtitle, { color: colors.textSecondary }]}>
-                      Due {formatDisplayDate(target.dueDate)} · Adds RM {amountDisplay}
-                    </Text>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          );
-        }}
-      />
-
-      {/* 4. CREDIT SPLIT BLOCK (Only when account is credit_card or paylater) */}
-      {isCredit ? (
-        <View style={styles.section}>
-          <FormGroup style={styles.splitGroup}>
-            {/* Top row with Switch */}
-            <View style={styles.splitHeaderRow}>
-              <View style={styles.splitHeaderText}>
-                <Text
-                  style={[
-                    styles.splitTitle,
-                    {
-                      color: colors.text,
-                    },
-                  ]}
-                >
-                  Split into months
-                </Text>
-                <Text
-                  style={[
-                    styles.splitSubtitle,
-                    {
-                      color: colors.textTertiary,
-                    },
-                  ]}
-                >
-                  Each part lands in a later bill
-                </Text>
-              </View>
-              <Switch
-                value={splitEnabled}
-                onValueChange={(val) => {
-                  haptics.categorySelect();
-                  setSplitEnabled(val);
-                }}
-                accessibilityLabel="Split into months"
-                testID="split-switch"
-              />
-            </View>
-
-            {splitEnabled ? (
-              <View style={styles.splitBody}>
-                {/* Month options: 3 / 6 / 12 mo */}
-                <View style={styles.monthOptionsRow}>
-                  {[3, 6, 12].map((m) => {
-                    const isSelected = splitMonths === m;
-                    return (
-                      <Pressable
-                        key={m}
-                        onPress={() => {
-                          haptics.categorySelect();
-                          setSplitMonths(m);
-                        }}
-                        style={[
-                          styles.monthOptionBtn,
-                          {
-                            backgroundColor: isSelected ? colors.accent : colors.fillStrong,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                        testID={`split-months-${m}`}
-                      >
-                        <Text
-                          style={[
-                            styles.monthOptionText,
-                            {
-                              color: isSelected ? colors.onAccent : colors.text,
-                            },
-                          ]}
-                        >
-                          {m} mo
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {/* Interest per month Stepper */}
-                <View style={styles.stepperRow}>
-                  <View style={styles.stepperText}>
-                    <Text
-                      style={[
-                        styles.stepperTitle,
-                        {
-                          color: colors.text,
-                        },
-                      ]}
-                    >
-                      Interest per month
-                    </Text>
-                    <Text
-                      style={[
-                        styles.stepperSubtitle,
-                        {
-                          color: colors.textTertiary,
-                        },
-                      ]}
-                    >
-                      On the price, added to each part
-                    </Text>
-                  </View>
-                  <Stepper
-                    value={ratePercent}
-                    onChange={(val) => {
-                      haptics.categorySelect();
-                      setRatePercent(val);
-                    }}
-                    min={0}
-                    max={5.0}
-                    step={0.5}
-                    testID="interest-stepper"
-                  />
-                </View>
-
-                {/* Summary Card */}
-                <View
-                  style={[
-                    styles.summaryCard,
-                    {
-                      borderTopColor: colors.separatorStrong,
-                    },
-                  ]}
-                >
-                  <View style={styles.summaryRow}>
-                    <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
-                      Per month
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.summaryPerMonthValue,
-                        {
-                          color: colors.emphasis,
-                        },
-                      ]}
-                    >
-                      {formatSen(splitResult.monthlyPaymentSen)}
-                      {hasRemainder ? ` (last ${formatSen(splitResult.lastPaymentSen)})` : ''}
-                    </Text>
-                  </View>
-
-                  <View style={styles.summaryRow}>
-                    <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>
-                      Total payable
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.summaryTotalValue,
-                        {
-                          color: colors.text,
-                        },
-                      ]}
-                    >
-                      {formatSen(splitResult.totalPayableSen)}
-                    </Text>
-                  </View>
-
-                  <Text style={[styles.summaryFootnote, { color: colors.textTertiary }]}>
-                    {landingFootnote}
+              {/* Tenure Stepper (2–24m) */}
+              <View className="flex-row items-center justify-between min-h-[44px] gap-2">
+                <View className="flex-1 gap-0.5">
+                  <Text
+                    className="text-sm leading-[18px] font-sans-medium text-foreground"
+                    style={{ color: colors.text, fontFamily: geistWeights.medium }}
+                  >
+                    Instalment tenure
+                  </Text>
+                  <Text
+                    className="text-xs leading-4 text-muted-foreground"
+                    style={{ color: colors.textTertiary }}
+                  >
+                    2 to 24 months
                   </Text>
                 </View>
+                <Stepper
+                  value={splitMonths}
+                  onChange={(val) => {
+                    haptics.categorySelect();
+                    setSplitMonths(Math.round(val));
+                  }}
+                  min={2}
+                  max={24}
+                  step={1}
+                  formatValue={(v) => `${Math.round(v)} mo`}
+                  testID="split-months-stepper"
+                />
               </View>
-            ) : null}
-          </FormGroup>
-        </View>
+
+              {/* Interest per month Stepper */}
+              <View className="flex-row items-center justify-between min-h-[44px] gap-2">
+                <View className="flex-1 gap-0.5">
+                  <Text
+                    className="text-sm leading-[18px] font-sans-medium text-foreground"
+                    style={{ color: colors.text, fontFamily: geistWeights.medium }}
+                  >
+                    Interest per month
+                  </Text>
+                  <Text
+                    className="text-xs leading-4 text-muted-foreground"
+                    style={{ color: colors.textTertiary }}
+                  >
+                    On the price, added to each part
+                  </Text>
+                </View>
+                <Stepper
+                  value={ratePercent}
+                  onChange={(val) => {
+                    haptics.categorySelect();
+                    setRatePercent(val);
+                  }}
+                  min={0}
+                  max={5.0}
+                  step={0.5}
+                  testID="interest-stepper"
+                />
+              </View>
+
+              {/* Summary Card */}
+              <View
+                className="border-t border-border pt-2.5 gap-1.5"
+                style={{ borderTopColor: colors.separatorStrong }}
+              >
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    className="text-sm leading-[18px] text-muted-foreground"
+                    style={{ color: colors.textSecondary }}
+                  >
+                    Per month
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-sm leading-[18px] font-sans-semibold tabular-nums text-warning"
+                    style={{
+                      color: colors.emphasis,
+                      fontFamily: geistWeights.semiBold,
+                      fontVariant: tabularNumsVariant,
+                    }}
+                  >
+                    {formatSen(splitResult.monthlyPaymentSen)}
+                    {hasRemainder ? ` (last ${formatSen(splitResult.lastPaymentSen)})` : ''}
+                  </Text>
+                </View>
+
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    className="text-sm leading-[18px] text-muted-foreground"
+                    style={{ color: colors.textSecondary }}
+                  >
+                    Total payable
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-sm leading-[18px] font-sans-semibold tabular-nums text-foreground"
+                    style={{
+                      color: colors.text,
+                      fontFamily: geistWeights.semiBold,
+                      fontVariant: tabularNumsVariant,
+                    }}
+                  >
+                    {formatSen(splitResult.totalPayableSen)}
+                  </Text>
+                </View>
+
+                <Text
+                  className="text-xs leading-4 text-muted-foreground mt-0.5"
+                  style={{ color: colors.textTertiary }}
+                >
+                  {landingFootnote}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </Card>
       ) : null}
 
-      {/* 5. DATE & NOTE FORM GROUP */}
-      <View style={styles.section}>
-        <FormGroup style={styles.factsGroup}>
-          {/* Date Row */}
-          <Controller
-            control={control}
-            name="date"
-            render={({ field: { value, onChange } }) => (
+      {/* 5. DATE & NOTE CARD */}
+      <Card className="p-4 gap-3">
+        <Controller
+          control={control}
+          name="date"
+          render={({ field: { value, onChange } }) => (
+            <View className="gap-2">
+              <View className="flex-row items-center justify-between gap-2">
+                <CardLabel>Date</CardLabel>
+                <View className="flex-row items-center gap-1.5">
+                  <Chip
+                    label="Today"
+                    selected={value === todayIso}
+                    onPress={() => {
+                      haptics.categorySelect();
+                      onChange(todayIso);
+                    }}
+                    disabled={submitting}
+                    testID="expense-form-date-today"
+                  />
+                  <Chip
+                    label="Yesterday"
+                    selected={value === yesterdayIso}
+                    onPress={() => {
+                      haptics.categorySelect();
+                      onChange(yesterdayIso);
+                    }}
+                    disabled={submitting}
+                    testID="expense-form-date-yesterday"
+                  />
+                </View>
+              </View>
+
               <Pressable
                 onPress={() => setDateOpen(true)}
                 disabled={submitting}
-                style={[
-                  styles.formRow,
-                  {
-                    borderBottomColor: colors.separator,
-                    borderBottomWidth: 1,
-                  },
-                ]}
+                className="min-h-[48px] px-3.5 rounded-xl border border-border bg-secondary flex-row items-center justify-between"
+                style={{
+                  minHeight: 48,
+                  backgroundColor: colors.fill,
+                  borderColor: colors.separator,
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`Date, ${formatDisplayDate(value)}, picked`}
                 testID="expense-form-date"
               >
-                <Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
-                  Date
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.rowValue,
-                    {
+                <View className="flex-row items-center gap-2">
+                  <Ionicons name="calendar-outline" size={16} color={colors.accent} />
+                  <Text
+                    numberOfLines={1}
+                    className="text-sm leading-[18px] font-sans-medium text-foreground"
+                    style={{
                       color: colors.text,
-                    },
-                  ]}
-                >
-                  {formatDisplayDate(value)}
-                </Text>
+                      fontFamily: geistWeights.medium,
+                    }}
+                  >
+                    {formatDisplayDate(value)}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
               </Pressable>
-            )}
-          />
+            </View>
+          )}
+        />
 
-          {/* Note Row */}
-          <Controller
-            control={control}
-            name="description"
-            render={({ field: { value, onChange } }) => (
-              <View style={styles.formRow}>
-                <Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
-                  Note
-                </Text>
-                <TextInput
-                  value={value}
-                  onChangeText={onChange}
-                  placeholder="Optional"
-                  placeholderTextColor={colors.textTertiary}
-                  editable={!submitting}
-                  onFocus={onKeyboardFocus}
-                  style={[
-                    styles.noteInput,
-                    {
-                      color: colors.text,
-                    },
-                  ]}
-                  accessibilityLabel="Expense note"
-                  testID="expense-form-description"
-                />
-              </View>
-            )}
-          />
-        </FormGroup>
-      </View>
+        <Controller
+          control={control}
+          name="description"
+          render={({ field: { value, onChange } }) => (
+            <View className="gap-1.5">
+              <CardLabel>Note</CardLabel>
+              <Input
+                value={value}
+                onChangeText={onChange}
+                placeholder="Optional (e.g. Nasi lemak, Grab ride)"
+                editable={!submitting}
+                onFocus={onKeyboardFocus}
+                className="bg-secondary"
+                style={{
+                  color: colors.text,
+                  backgroundColor: colors.fill,
+                  borderColor: colors.separator,
+                }}
+                accessibilityLabel="Expense note"
+                testID="expense-form-description"
+              />
+            </View>
+          )}
+        />
+      </Card>
 
       {/* 6. PRIMARY SAVE BUTTON */}
-      <View style={styles.submitSection}>
-        <PrimaryButton
+      <View className="mt-auto pt-2 pb-4">
+        <Button
+          size="lg"
           label={submitLabel}
           onPress={handleSubmit(onValid)}
-          loading={submitting}
+          busy={submitting}
           disabled={submitting}
           testID="expense-form-submit"
         />
@@ -898,270 +1048,3 @@ export function ExpenseForm({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    gap: 18,
-  },
-  amountSection: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  amountLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  amountHeroRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'center',
-    gap: 4,
-    marginTop: 4,
-  },
-  amountPrefix: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  amountHeroText: {
-    fontSize: 44,
-    lineHeight: 52,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.88,
-    fontVariant: tabularNumsVariant,
-  },
-  caret: {
-    width: 2,
-    height: 38,
-    marginLeft: 2,
-  },
-  hiddenInput: {
-    position: 'absolute',
-    opacity: 0,
-    width: 1,
-    height: 1,
-  },
-  fieldError: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  section: {
-    gap: 8,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  categoryWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chipWrapper: {
-    position: 'relative',
-  },
-  deleteBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10,
-  },
-  accountsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  accountCell: {
-    width: '48%',
-    flexGrow: 1,
-  },
-  paymentMethodRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  paymentMethodChip: {
-    flex: 1,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  paymentMethodChipText: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontFamily: geistWeights.medium,
-  },
-  commitmentPreviewBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginTop: 4,
-  },
-  previewTextContainer: {
-    flex: 1,
-    gap: 2,
-  },
-  previewTitle: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontFamily: geistWeights.medium,
-  },
-  previewSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  splitGroup: {
-    padding: 14,
-    gap: 12,
-    borderRadius: 14,
-  },
-  splitHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 48,
-  },
-  splitHeaderText: {
-    flex: 1,
-    gap: 2,
-  },
-  splitTitle: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  splitSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  splitBody: {
-    gap: 12,
-  },
-  monthOptionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  monthOptionBtn: {
-    flex: 1,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthOptionText: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
-  },
-  stepperText: {
-    flex: 1,
-    gap: 2,
-  },
-  stepperTitle: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  stepperSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  summaryCard: {
-    borderTopWidth: 1,
-    paddingTop: 10,
-    gap: 6,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  summaryLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  summaryPerMonthValue: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  summaryTotalValue: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  summaryFootnote: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 2,
-  },
-  factsGroup: {
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  formRow: {
-    minHeight: 48,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  rowLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  rowValue: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  noteInput: {
-    flex: 1,
-    textAlign: 'right',
-    fontSize: 14,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-    padding: 0,
-    marginLeft: 12,
-  },
-  submitSection: {
-    marginTop: 'auto',
-    paddingTop: 16,
-    paddingBottom: 16,
-  },
-});

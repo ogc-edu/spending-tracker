@@ -1,12 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,9 +14,16 @@ import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useToast } from '@/components/ToastProvider';
 import { formatDayLabel } from '@/utils/dates';
 import { formatSen, spokenMoneyLabel } from '@/utils/money';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { CategoryTile } from '@/components/ui/CategoryTile';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { FormGroup, FormRow } from '@/components/ui/FormGroup';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { Money } from '@/components/ui/Money';
+import { SkeletonCard } from '@/components/ui/Skeleton';
+import { Text } from '@/components/ui/text';
+import { geistWeights, useTheme } from '@/theme';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -121,23 +121,28 @@ export default function ExpenseDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View
+        className="flex-1 bg-background justify-center pt-12"
+        style={{ backgroundColor: colors.bg }}
+      >
+        <SkeletonCard />
+        <SkeletonCard />
       </View>
     );
   }
 
   if (loadError || !expense) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{loadError ?? 'Expense not found'}</Text>
-        <Pressable
-          onPress={() => router.back()}
-          style={[styles.backBtn, { borderColor: colors.separator, backgroundColor: colors.surface }]}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.backBtnLabel, { color: colors.text }]}>Back</Text>
-        </Pressable>
+      <View
+        className="flex-1 bg-background justify-center"
+        style={{ backgroundColor: colors.bg }}
+      >
+        <EmptyState
+          icon="receipt-outline"
+          headline={loadError ?? 'Expense not found'}
+          buttonLabel="Back"
+          onButtonPress={() => router.back()}
+        />
       </View>
     );
   }
@@ -157,96 +162,111 @@ export default function ExpenseDetailScreen() {
 
   return (
     <View
-      style={[
-        styles.screen,
-        {
-          backgroundColor: colors.bg,
-          paddingTop: Math.max(insets.top, 12),
-        },
-      ]}
+      className="flex-1 bg-background"
+      style={{
+        backgroundColor: colors.bg,
+        paddingTop: Math.max(insets.top, 12),
+      }}
       testID="expense-detail-screen"
     >
-      {/* Top Navigation Bar: Back link left, Edit link right */}
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.navLink}
+      {/* Balanced Top Navigation Bar */}
+      <View
+        className="h-12 px-4 flex-row items-center border-b border-border/60"
+        style={{ borderBottomColor: colors.separator }}
+      >
+        <View className="w-20 items-start justify-center">
+          <Button
+            variant="link"
+            size="sm"
+            label="Back"
+            onPress={() => router.back()}
+            className="px-0 self-start"
+          />
+        </View>
+        <Text
+          numberOfLines={1}
+          className="flex-1 text-center text-[15px] leading-5 font-sans-semibold text-foreground"
+          style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
         >
-          <Text style={[styles.navLinkText, { color: colors.link }]}>Back</Text>
-        </Pressable>
-
-        {!linked ? (
-          <Pressable
-            onPress={() => router.push(`/expenses/${expense.id}/edit` as never)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Edit"
-            style={styles.navLink}
-            testID="expense-detail-edit"
-          >
-            <Text style={[styles.navLinkText, { color: colors.link }]}>Edit</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.topBarRightSpacer} />
-        )}
+          Expense
+        </Text>
+        <View className="w-20 items-end justify-center">
+          {!linked ? (
+            <Button
+              variant="link"
+              size="sm"
+              label="Edit"
+              onPress={() => router.push(`/expenses/${expense.id}/edit` as never)}
+              className="px-0 self-end"
+              testID="expense-detail-edit"
+            />
+          ) : null}
+        </View>
       </View>
 
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(32, insets.bottom + 20) },
-        ]}
+        className="flex-1"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: Math.max(32, insets.bottom + 20),
+          gap: 16,
+        }}
       >
-        {/* Linked Badge if applicable */}
+        {/* Linked commitment lock card if applicable */}
         {linked ? (
-          <View
-            style={[
-              styles.linkedBadge,
-              {
-                backgroundColor: colors.fill,
-                borderColor: colors.separator,
-              },
-            ]}
+          <Card
+            tone="tint"
+            className="p-3.5 flex-row items-center gap-2.5"
+            testID="linked-commitment-lock"
           >
-            <Ionicons name="link-outline" size={16} color={colors.accent} />
-            <Text style={[styles.linkedBadgeLabel, { color: colors.text }]}>
-              Auto-created from commitment
-            </Text>
-          </View>
+            <Ionicons name="lock-closed" size={16} color={colors.accent} />
+            <View className="flex-1 gap-0.5">
+              <Text
+                className="text-xs leading-4 font-sans-semibold text-foreground"
+                style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+              >
+                Auto-created from commitment
+              </Text>
+              <Text
+                className="text-xs leading-4 text-muted-foreground"
+                style={{ color: colors.textSecondary }}
+              >
+                Un-pay the payment in Due to change or remove this expense.
+              </Text>
+            </View>
+          </Card>
         ) : null}
 
-        {/* Hero Amount & Category Header Block */}
-        <View style={styles.heroBlock}>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-            style={[
-              styles.amountSheetText,
-              {
-                color: colors.text,
-              },
-            ]}
+        {/* Receipt-style Hero Card */}
+        <Card className="items-center py-6 px-4 gap-3">
+          <CategoryTile
+            categoryIndex={category?.id}
+            name={category?.name}
+            icon={(category?.icon as keyof typeof Ionicons.glyphMap) || undefined}
+            size={44}
+          />
+          <Money
+            amountInSen={expense.amountSen}
+            size="sheet"
             accessibilityLabel={`Expense amount, ${spokenMoneyLabel(expense.amountSen)}`}
             testID="expense-detail-amount"
-          >
-            {formatSen(expense.amountSen)}
-          </Text>
-
-          <View style={styles.categoryHeaderRow}>
-            <CategoryTile categoryIndex={category?.id} name={category?.name} />
-            <Text style={[styles.categoryHeaderText, { color: colors.text }]}>
+          />
+          <View className="flex-row items-center gap-2">
+            <Text
+              className="text-[15px] leading-5 font-sans-semibold text-foreground"
+              style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
+            >
               {category?.name ?? 'Expense'}
             </Text>
+            {linked ? (
+              <Badge variant="secondary" label="Linked" icon="link-outline" />
+            ) : null}
           </View>
-        </View>
+        </Card>
 
         {/* Facts FormGroup */}
-        <FormGroup style={styles.factsGroup}>
+        <FormGroup>
           <FormRow
             label="Date"
             value={`${formatDayLabel(expense.date)} · ${expense.date}`}
@@ -256,8 +276,13 @@ export default function ExpenseDetailScreen() {
             value={account ? `${account.name} (${formatAccountKind(account.type)})` : 'None'}
           />
           <FormRow
+            label="Payment method"
+            value={expense.paymentMethod || 'Others'}
+          />
+          <FormRow
             label="Category"
             value={category?.name ?? 'Uncategorized'}
+            isLast={!expense.description && !installment}
           />
           {expense.description ? (
             <FormRow
@@ -290,35 +315,29 @@ export default function ExpenseDetailScreen() {
           ) : null}
         </FormGroup>
 
-        {linked ? (
-          <Text style={[styles.linkedHint, { color: colors.textTertiary }]}>
-            This expense was created when you marked a commitment payment as paid. To change or remove it, un-pay the payment in Due.
-          </Text>
-        ) : null}
-
-        {/* Destructive Delete Button */}
+        {/* Actions */}
         {!linked ? (
-          <Pressable
-            onPress={() => setConfirmDeleteVisible(true)}
-            style={[
-              styles.deleteButton,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.separator,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Delete expense"
-            testID="expense-detail-delete"
-          >
-            <Text style={[styles.deleteButtonText, { color: colors.danger }]}>
-              Delete expense
-            </Text>
-          </Pressable>
+          <View className="flex-row gap-3 pt-2">
+            <Button
+              label="Edit"
+              variant="secondary"
+              icon="create-outline"
+              flex
+              onPress={() => router.push(`/expenses/${expense.id}/edit` as never)}
+            />
+            <Button
+              label="Delete expense"
+              variant="destructive"
+              icon="trash-outline"
+              flex
+              onPress={() => setConfirmDeleteVisible(true)}
+              accessibilityLabel="Delete expense"
+              testID="expense-detail-delete"
+            />
+          </View>
         ) : null}
       </ScrollView>
 
-      {/* ConfirmSheet for Delete */}
       <ConfirmSheet
         visible={confirmDeleteVisible}
         title="Delete expense"
@@ -331,126 +350,3 @@ export default function ExpenseDetailScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  topBar: {
-    height: 48,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  navLink: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  navLinkText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  topBarRightSpacer: {
-    width: 44,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    gap: 20,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    marginBottom: 16,
-  },
-  backBtn: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  backBtnLabel: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  linkedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  linkedBadgeLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  heroBlock: {
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
-  },
-  amountSheetText: {
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.68,
-    fontVariant: tabularNumsVariant,
-    textAlign: 'center',
-  },
-  categoryHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  categoryHeaderText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  factsGroup: {
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  linkedHint: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-  },
-  deleteButton: {
-    minHeight: 50,
-    borderWidth: 1,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  deleteButtonText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-});

@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   RefreshControl,
-  SectionList,
-  StyleSheet,
   View,
 } from 'react-native';
+import type { Ionicons } from '@expo/vector-icons';
 import type { Account, Category, Expense, ExpenseInstallment } from '@/db/schema';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { DayHeader } from '@/components/ui/DayHeader';
 import { ExpenseRow } from '@/components/ui/ExpenseRow';
 import { formatSen } from '@/utils/money';
@@ -20,6 +22,7 @@ export interface ExpenseListProps {
   installments?: Record<number, ExpenseInstallment>;
   /** True while more batches exist (loaded rows < filtered count). */
   hasMore: boolean;
+  loadingMore?: boolean;
   onEndReached(): void;
   onRefresh?(): void;
   refreshing?: boolean;
@@ -58,6 +61,15 @@ export function formatDayHeaderTitle(dateStr: string, today: string = todayLocal
   return dayStr;
 }
 
+function formatExpenseTime(createdAt: unknown): string | null {
+  if (typeof createdAt !== 'number' && typeof createdAt !== 'string') return null;
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return null;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export function groupByDate(expenses: Expense[], today: string = todayLocal()): ExpenseSection[] {
   const sections: ExpenseSection[] = [];
   for (const expense of expenses) {
@@ -84,6 +96,7 @@ export function ExpenseList({
   accounts,
   installments = {},
   hasMore,
+  loadingMore = false,
   onEndReached,
   onRefresh,
   refreshing = false,
@@ -94,40 +107,53 @@ export function ExpenseList({
   const sections = useMemo(() => groupByDate(expenses), [expenses]);
 
   return (
-    <View style={styles.container} testID="expenses-list">
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => String(item.id)}
-        renderSectionHeader={({ section }) => (
-          <DayHeader
-            title={section.title}
-            total={formatSen(section.totalSen)}
-          />
-        )}
-        renderItem={({ item, index, section }) => {
-          const isLast = index === section.data.length - 1;
-          const category = categories.find((c) => c.id === item.categoryId);
-          const account = accounts.find((a) => a.id === item.accountId);
-          const inst = installments[item.id];
-          const moSuffix = inst ? ` · ${inst.months} mo` : '';
-          const meta = `${category?.name ?? 'Expense'} · ${account?.name ?? 'Account'}${moSuffix}`;
-
-          return (
-            <ExpenseRow
-              categoryIndex={category?.id}
-              categoryName={category?.name}
-              note={item.description}
-              meta={meta}
-              amount={formatSen(item.amountSen)}
-              isLast={isLast}
-              onPress={() => onPressRow(item)}
-              testID={`expense-row-${item.id}`}
+    <View className="flex-1" testID="expenses-list">
+      <FlatList
+        data={sections}
+        keyExtractor={(section) => section.date}
+        renderItem={({ item: section }) => (
+          <View className="mb-2">
+            <DayHeader
+              title={section.title}
+              total={formatSen(section.totalSen)}
             />
-          );
-        }}
+            <Card className="p-0 overflow-hidden">
+              {section.data.map((item, index) => {
+                const isLast = index === section.data.length - 1;
+                const category = categories.find((c) => c.id === item.categoryId);
+                const account = accounts.find((a) => a.id === item.accountId);
+                const inst = installments[item.id];
+                const timeStr = formatExpenseTime(item.createdAt);
+                const meta = [
+                  timeStr,
+                  category?.name ?? 'Expense',
+                  account?.name ?? 'Account',
+                  inst ? `${inst.months} mo` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+
+                return (
+                  <ExpenseRow
+                    key={item.id}
+                    categoryIndex={category?.id}
+                    categoryName={category?.name}
+                    categoryIcon={(category?.icon as keyof typeof Ionicons.glyphMap) || undefined}
+                    note={item.description}
+                    meta={meta}
+                    amount={formatSen(item.amountSen)}
+                    linked={item.commitmentPaymentId != null}
+                    isLast={isLast}
+                    onPress={() => onPressRow(item)}
+                    testID={`expense-row-${item.id}`}
+                  />
+                );
+              })}
+            </Card>
+          </View>
+        )}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.4}
-        stickySectionHeadersEnabled={false}
         refreshControl={
           onRefresh ? (
             <RefreshControl
@@ -139,28 +165,25 @@ export function ExpenseList({
         }
         ListFooterComponent={
           hasMore ? (
-            <ActivityIndicator
-              style={styles.footer}
-              color={colors.accent}
-              testID="expense-list-footer"
-            />
+            <View className="py-4 items-center" testID="expense-list-footer">
+              {loadingMore ? (
+                <ActivityIndicator color={colors.accent} />
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Load more"
+                  onPress={onEndReached}
+                  testID="expense-list-load-more"
+                />
+              )}
+            </View>
           ) : null
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{ paddingBottom: 96 }}
+        showsVerticalScrollIndicator={false}
         testID="expense-list"
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 96,
-  },
-  footer: {
-    marginVertical: 16,
-  },
-});

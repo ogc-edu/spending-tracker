@@ -1,11 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@/auth/AuthProvider';
 import { repositories } from '@/db';
@@ -16,12 +10,16 @@ import { ExpenseService } from '@/services/ExpenseService';
 import type { ExpenseFilter, ExpenseTotals } from '@/repositories/types';
 import { useUiStore } from '@/store/uiStore';
 import { periodRange } from '@/utils/dates';
-import { formatSen, spokenMoneyLabel } from '@/utils/money';
+import { spokenMoneyLabel } from '@/utils/money';
 import { FilterBar } from '@/components/FilterBar';
 import { ExpenseList } from '@/components/ExpenseList';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InlineError } from '@/components/ui/InlineError';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { Money } from '@/components/ui/Money';
+import { ScreenTitleBlock } from '@/components/ui/ScreenTitleBlock';
+import { SkeletonRow } from '@/components/ui/Skeleton';
+import { Text } from '@/components/ui/text';
+import { geistWeights, useTheme } from '@/theme';
 
 const EXPENSE_PAGE_SIZE = 50;
 
@@ -29,17 +27,8 @@ function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function useSafeInsets() {
-  try {
-    return useSafeAreaInsets();
-  } catch {
-    return { top: 0, bottom: 0, left: 0, right: 0 };
-  }
-}
-
 export default function ExpensesScreen() {
   const router = useRouter();
-  const insets = useSafeInsets();
   const { authService } = useAuth();
   const { colors } = useTheme();
 
@@ -72,9 +61,7 @@ export default function ExpensesScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Stale request guard
   const requestRef = useRef(0);
-  // Pagination lock
   const endReachedLockRef = useRef(false);
 
   /** Resolve the period to an inclusive { from, to }. */
@@ -118,7 +105,6 @@ export default function ExpensesScreen() {
 
         if (requestId !== requestRef.current) return;
 
-        // Fetch installments for newly loaded expenses
         const instPairs = await Promise.all(
           rows.map(async (r) => {
             try {
@@ -166,8 +152,6 @@ export default function ExpensesScreen() {
     [services, queryFilter],
   );
 
-
-  // Re-read on screen focus (resets pagination to top)
   useFocusEffect(
     useCallback(() => {
       void load(0, false);
@@ -190,6 +174,14 @@ export default function ExpensesScreen() {
     endReachedLockRef.current = true;
     void load(offset + EXPENSE_PAGE_SIZE, true);
   }, [hasMore, loading, loadingMore, offset, load]);
+
+  const clearAllFilters = useCallback(() => {
+    setExpenseSearch('');
+    setExpenseCategory(null);
+    setExpensePeriod('all');
+    setExpenseCustomRange('', '');
+    setSelectedAccountId(null);
+  }, [setExpenseSearch, setExpenseCategory, setExpensePeriod, setExpenseCustomRange]);
 
   const hasActiveFilters =
     filter.search.trim() !== '' ||
@@ -216,70 +208,52 @@ export default function ExpensesScreen() {
 
   return (
     <View
-      style={[
-        styles.screen,
-        {
-          backgroundColor: colors.bg,
-          paddingTop: insets.top,
-        },
-      ]}
+      className="flex-1 bg-background"
+      style={{ backgroundColor: colors.bg }}
       testID="expenses-screen"
     >
       {/* Sticky header block (bg, bottom hairline) */}
       <View
-        style={[
-          styles.stickyHeader,
-          {
-            backgroundColor: colors.bg,
-            borderBottomColor: colors.separator,
-          },
-        ]}
+        className="bg-background border-b border-border pb-2.5 gap-3"
+        style={{
+          backgroundColor: colors.bg,
+          borderBottomColor: colors.separator,
+          borderBottomWidth: 1,
+        }}
         testID="period-summary-strip"
       >
-        <View style={styles.titleRow}>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.screenTitle,
-              {
-                color: colors.text,
-              },
-            ]}
-          >
-            Expenses
-          </Text>
-          <View style={styles.summaryRight} testID="expenses-totals-bar">
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.itemsCount,
-                {
+        <ScreenTitleBlock
+          title="Expenses"
+          right={
+            <View
+              className="items-end rounded-xl border border-border bg-card px-3 py-1.5"
+              style={{
+                backgroundColor: colors.surface,
+                borderColor: colors.separator,
+              }}
+              testID="expenses-totals-bar"
+            >
+              <Text
+                numberOfLines={1}
+                className="text-[11px] leading-4 font-sans-medium text-muted-foreground"
+                style={{
                   color: colors.textSecondary,
-                },
-              ]}
-              testID="expenses-total-count"
-            >
-              {itemsLabel}
-            </Text>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-              style={[
-                styles.monthTotal,
-                {
-                  color: colors.text,
-                },
-              ]}
-              testID="expenses-total"
-              accessibilityLabel={`Total, ${spokenMoneyLabel(totals.totalSen)}`}
-            >
-              {formatSen(totals.totalSen)}
-            </Text>
-          </View>
-        </View>
+                  fontFamily: geistWeights.medium,
+                }}
+                testID="expenses-total-count"
+              >
+                {itemsLabel}
+              </Text>
+              <Money
+                amountInSen={totals.totalSen}
+                size="S"
+                testID="expenses-total"
+                accessibilityLabel={`Total, ${spokenMoneyLabel(totals.totalSen)}`}
+              />
+            </View>
+          }
+        />
 
-        {/* SearchField + FilterPills row */}
         <FilterBar
           search={filter.search}
           onSearchChange={setExpenseSearch}
@@ -294,34 +268,35 @@ export default function ExpensesScreen() {
           accounts={accounts}
           selectedAccountId={selectedAccountId}
           onSelectAccount={setSelectedAccountId}
+          onClearAll={clearAllFilters}
         />
       </View>
 
       {error ? <InlineError message={error} testID="expenses-error" /> : null}
 
       {!error && loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator color={colors.accent} />
+        <View className="flex-1 pt-4" testID="expenses-loading">
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
         </View>
       ) : null}
 
       {!error && !loading && expenses.length === 0 ? (
         hasActiveFilters ? (
           <EmptyState
+            icon="search-outline"
             headline="No matching expenses"
             caption="Try a different search, category, or period."
             buttonLabel="Clear filters"
-            onButtonPress={() => {
-              setExpenseSearch('');
-              setExpenseCategory(null);
-              setExpensePeriod('all');
-              setExpenseCustomRange('', '');
-              setSelectedAccountId(null);
-            }}
+            onButtonPress={clearAllFilters}
             testID="expenses-empty-filtered"
           />
         ) : (
           <EmptyState
+            icon="receipt-outline"
             headline="No expenses yet"
             caption="Tap + to record lunch, a bill, a ride…"
             buttonLabel="Add expense"
@@ -332,13 +307,14 @@ export default function ExpensesScreen() {
       ) : null}
 
       {!error && !loading && expenses.length > 0 ? (
-        <View style={styles.listContainer}>
+        <View className="flex-1 px-4">
           <ExpenseList
             expenses={expenses}
             categories={categories}
             accounts={accounts}
             installments={installments}
             hasMore={hasMore}
+            loadingMore={loadingMore}
             onEndReached={handleEndReached}
             onRefresh={() => void handleRefresh()}
             refreshing={refreshing}
@@ -349,53 +325,3 @@ export default function ExpensesScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  stickyHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    gap: 12,
-    borderBottomWidth: 1,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  screenTitle: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-    letterSpacing: -0.56,
-  },
-  summaryRight: {
-    alignItems: 'flex-end',
-  },
-  itemsCount: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  monthTotal: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  listContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  centerBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

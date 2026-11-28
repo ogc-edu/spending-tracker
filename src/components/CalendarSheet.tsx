@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MIN_TOUCH_TARGET, geistWeights, useTheme } from '@/theme';
 import { formatMonthLabel, toLocalDateString } from '@/utils/dates';
 import { CalendarGrid, type CalendarGridProps } from './CalendarGrid';
-import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
+import { Sheet } from '@/components/ui/Sheet';
+import { Text } from '@/components/ui/text';
 
 export interface CalendarSheetProps {
   visible: boolean;
@@ -74,10 +75,17 @@ export function CalendarSheet({
       cardTestID="calendar-sheet"
     >
       {/* Month + year navigator */}
-      <View style={[styles.monthBar, { backgroundColor: colors.fill }]}>
+      <View
+        className="flex-row items-center justify-between rounded-xl border border-border bg-secondary px-1 mb-4"
+        style={{
+          backgroundColor: colors.fill,
+          borderColor: colors.separator,
+        }}
+      >
         <Pressable
           onPress={() => shiftYear(-1)}
-          style={styles.monthArrow}
+          className="w-11 h-11 items-center justify-center rounded-lg"
+          style={{ width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET }}
           accessibilityRole="button"
           accessibilityLabel="Previous year"
           testID="calendar-prev-year"
@@ -86,19 +94,25 @@ export function CalendarSheet({
         </Pressable>
         <Pressable
           onPress={() => shiftMonth(-1)}
-          style={styles.monthArrow}
+          className="w-11 h-11 items-center justify-center rounded-lg"
+          style={{ width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET }}
           accessibilityRole="button"
           accessibilityLabel="Previous month"
           testID="calendar-prev-month"
         >
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
-        <Text style={[styles.monthLabel, { color: colors.text }]} testID="calendar-month-label">
+        <Text
+          className="text-base leading-5 font-sans-bold text-foreground text-center flex-1"
+          style={{ color: colors.text, fontFamily: geistWeights.bold }}
+          testID="calendar-month-label"
+        >
           {formatMonthLabel(view.year, view.month)}
         </Text>
         <Pressable
           onPress={() => shiftMonth(1)}
-          style={styles.monthArrow}
+          className="w-11 h-11 items-center justify-center rounded-lg"
+          style={{ width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET }}
           accessibilityRole="button"
           accessibilityLabel="Next month"
           testID="calendar-next-month"
@@ -107,7 +121,8 @@ export function CalendarSheet({
         </Pressable>
         <Pressable
           onPress={() => shiftYear(1)}
-          style={styles.monthArrow}
+          className="w-11 h-11 items-center justify-center rounded-lg"
+          style={{ width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET }}
           accessibilityRole="button"
           accessibilityLabel="Next year"
           testID="calendar-next-year"
@@ -118,7 +133,7 @@ export function CalendarSheet({
 
       <CalendarGrid {...gridProps} />
 
-      <View style={styles.cancelContainer}>
+      <View className="mt-3">
         <Button
           label="Cancel"
           variant="secondary"
@@ -129,29 +144,3 @@ export function CalendarSheet({
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  monthBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 12,
-    paddingHorizontal: 4,
-    marginBottom: 16,
-  },
-  monthArrow: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthLabel: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  cancelContainer: {
-    marginTop: 12,
-  },
-});
