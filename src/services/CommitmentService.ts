@@ -331,6 +331,9 @@ export class CommitmentService {
         tx.setArchivedAt(userId, commitmentId, Date.now());
         return { action: 'archived' };
       }
+      // Statement bills (SPL / CC) are referenced by the expenses charged to
+      // them; drop that link first or the FK blocks the delete.
+      tx.unlinkExpenses(userId, commitmentId);
       tx.deleteCommitment(userId, commitmentId);
       return { action: 'deleted' };
     });

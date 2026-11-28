@@ -319,6 +319,12 @@ export class DrizzleCommitmentRepository implements CommitmentRepository {
           .all() as unknown as { n: number }[];
         return rows[0]?.n ?? 0;
       },
+      unlinkExpenses: (userId: number, commitmentId: number): void => {
+        tx.update(expenses)
+          .set({ linkedCommitmentId: null, updatedAt: Date.now() })
+          .where(and(eq(expenses.userId, userId), eq(expenses.linkedCommitmentId, commitmentId)))
+          .run();
+      },
       deleteCommitment: (userId: number, commitmentId: number): void => {
         tx.delete(commitments)
           .where(and(eq(commitments.id, commitmentId), eq(commitments.userId, userId)))

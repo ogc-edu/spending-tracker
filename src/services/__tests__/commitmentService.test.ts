@@ -441,6 +441,30 @@ describe('CommitmentService.delete — C1 archive vs hard delete', () => {
     expect(await fixture.service.list()).toHaveLength(0);
   });
 
+  it('hard-deletes a statement bill that expenses link to — expenses stay, link cleared', async () => {
+    const fixture = await makeFixture();
+    const bill = await createFixed(fixture, { name: 'SPL-Nov' });
+    fixture.test.db
+      .insert(expensesTable)
+      .values({
+        userId: fixture.user.id,
+        amountSen: 5000,
+        categoryId: fixture.debtCategory.id,
+        date: '2026-11-10',
+        paymentMethod: 'SPL',
+        linkedCommitmentId: bill.id,
+      })
+      .run();
+
+    const result = await fixture.service.delete(bill.id);
+
+    expect(result).toEqual({ action: 'deleted' });
+    expect(await fixture.service.byId(bill.id)).toBeNull();
+    const rows = fixture.test.db.select().from(expensesTable).all() as Expense[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.linkedCommitmentId).toBeNull();
+  });
+
   it('archives a commitment WITH paid payments — every row stays', async () => {
     const fixture = await makeFixture();
     const commitment = await createFixed(fixture);
