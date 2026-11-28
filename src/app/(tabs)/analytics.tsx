@@ -1,12 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthProvider';
@@ -22,14 +16,18 @@ import {
 import { CategoryService } from '@/services/CategoryService';
 import { todayLocal } from '@/utils/dates';
 import { formatSen } from '@/utils/money';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { geistWeights, useTheme } from '@/theme';
 
-import { BarChart, type BarChartItem } from '@/components/ui/BarChart';
+import type { BarChartItem } from '@/components/ui/BarChart';
 import { BreakdownRow } from '@/components/ui/BreakdownRow';
-import { Chip } from '@/components/ui/Chip';
-import { Money } from '@/components/ui/Money';
+import { Card } from '@/components/ui/Card';
+import { CategoryChip } from '@/components/ui/CategoryChip';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ScreenTitleBlock } from '@/components/ui/ScreenTitleBlock';
 import { SegmentedControl, type SegmentOption } from '@/components/ui/SegmentedControl';
+import { SpendingChartCard } from '@/components/ui/SpendingChartCard';
+import { SkeletonCard, SkeletonRow } from '@/components/ui/Skeleton';
+import { Text } from '@/components/ui/text';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -182,6 +180,16 @@ export default function AnalyticsScreen() {
     return categories.find((c) => c.id === selectedCategoryId)?.name ?? null;
   }, [categories, selectedCategoryId]);
 
+  const categoryIconMap = useMemo(() => {
+    const map = new Map<number, keyof typeof Ionicons.glyphMap>();
+    for (const c of categories) {
+      if (c.icon) {
+        map.set(c.id, c.icon as keyof typeof Ionicons.glyphMap);
+      }
+    }
+    return map;
+  }, [categories]);
+
   const chartBars: BarChartItem[] = useMemo(() => {
     if (granularity === 'month') {
       return series.map((item) => ({
@@ -201,7 +209,6 @@ export default function AnalyticsScreen() {
         };
       });
     }
-    // day
     return series.map((item, idx) => {
       const dayNum = String(Number(item.periodStart.split('-')[2]));
       return {
@@ -216,17 +223,16 @@ export default function AnalyticsScreen() {
 
   return (
     <View
-      style={[styles.container, { backgroundColor: colors.bg }]}
+      className="flex-1 bg-background"
+      style={{ backgroundColor: colors.bg }}
       testID="analytics-screen"
     >
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom: Math.max(insets.bottom, 16) + 80,
-          },
-        ]}
+        className="flex-1"
+        contentContainerStyle={{
+          gap: 16,
+          paddingBottom: Math.max(insets.bottom, 16) + 84,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -235,33 +241,42 @@ export default function AnalyticsScreen() {
           />
         }
       >
-        {/* Large Title */}
         <ScreenTitleBlock title="Analytics" testID="analytics-title" />
 
         {error ? (
-          <View style={styles.errorContainer} testID="analytics-error">
-            <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+          <View className="px-4" testID="analytics-error">
+            <Card tone="danger" className="p-3.5">
+              <Text
+                className="text-[13px] leading-[18px] font-sans-medium text-destructive"
+                style={{ color: colors.danger, fontFamily: geistWeights.medium }}
+              >
+                {error}
+              </Text>
+            </Card>
           </View>
         ) : null}
 
-        {/* Horizontal Category Chips */}
+        {/* Horizontal Category Filter Pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsScrollContent}
-          style={styles.chipsScrollView}
+          className="grow-0"
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
           testID="analytics-category-chips"
         >
-          <Chip
+          <CategoryChip
             label="All"
+            icon="apps-outline"
             selected={selectedCategoryId === null}
             onPress={() => handleSelectCategory(null)}
             testID="analytics-category-all"
           />
           {categories.map((cat) => (
-            <Chip
+            <CategoryChip
               key={cat.id}
               label={cat.name}
+              categoryId={cat.id}
+              icon={cat.icon}
               selected={selectedCategoryId === cat.id}
               onPress={() => handleSelectCategory(cat.id)}
               testID={`analytics-category-${cat.id}`}
@@ -269,8 +284,8 @@ export default function AnalyticsScreen() {
           ))}
         </ScrollView>
 
-        {/* SegmentedControl Day / Week / Month */}
-        <View style={styles.segmentWrap}>
+        {/* Period Switcher */}
+        <View className="px-4">
           <SegmentedControl
             options={GRAIN_OPTIONS}
             value={granularity}
@@ -280,101 +295,64 @@ export default function AnalyticsScreen() {
         </View>
 
         {loading && !seriesResult ? (
-          <View style={styles.loadingBox} testID="analytics-loading">
-            <ActivityIndicator size="large" color={colors.accent} />
+          <View className="pt-2" testID="analytics-loading">
+            <SkeletonCard />
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
           </View>
         ) : (
           <>
-            {/* Selected Period Header */}
-            <View style={styles.periodHeaderRow}>
-              <View style={styles.periodLeft}>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.periodCaption, { color: colors.textSecondary }]}
-                  testID="analytics-period-title"
-                >
-                  {selectedPeriodTitle}
-                  {selectedCategoryName ? ` · ${selectedCategoryName}` : ''}
-                </Text>
-                <Money
-                  amountInSen={selectedPeriodTotalSen}
-                  size="L"
-                  testID="analytics-selected-amount"
-                />
-              </View>
-
-              <View style={styles.periodRight}>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.avgLabel, { color: colors.textSecondary }]}
-                  testID="analytics-avg-label"
-                >
-                  Average per {granularity}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.avgValue, { color: colors.text }]}
-                  testID="analytics-avg-amount"
-                >
-                  {formatSen(averagePerPeriod)}
-                </Text>
-              </View>
-            </View>
-
-            {/* BarChart */}
-            <View style={styles.chartSection}>
-              <BarChart
+            {/* Hero Chart Card */}
+            <View className="px-4">
+              <SpendingChartCard
+                periodTitle={`${selectedPeriodTitle}${selectedCategoryName ? ` · ${selectedCategoryName}` : ''}`}
+                totalSen={selectedPeriodTotalSen}
+                averageLabel={`Average per ${granularity}`}
+                averageSen={averagePerPeriod}
+                peakSen={highestTotalSen}
+                peakPeriodTitle={highestPeriodTitle}
                 bars={chartBars}
                 selectedIndex={activeBarIndex}
                 onSelectBar={(idx) => setUserSelectedBarIndex(idx)}
                 gap={granularity === 'day' ? 2 : 6}
-                testID="analytics-barchart"
               />
-
-              {/* Footnote */}
-              <Text
-                numberOfLines={1}
-                style={[styles.footnote, { color: colors.textTertiary }]}
-                testID="analytics-highest-footnote"
-              >
-                Highest:{' '}
-                <Text
-                  style={[
-                    styles.footnoteEmphasis,
-                    {
-                      color: colors.emphasis,
-                    },
-                  ]}
-                >
-                  {highestPeriodTitle} · {formatSen(highestTotalSen)}
-                </Text>
-                {' '}· tap a bar to compare
-              </Text>
             </View>
 
-            {/* Breakdown section */}
-            <View style={styles.breakdownSection} testID="analytics-breakdown-section">
+            {/* Category Breakdown Card */}
+            <View className="px-4 gap-2.5" testID="analytics-breakdown-section">
               <Text
                 numberOfLines={1}
-                style={[styles.breakdownHeaderTitle, { color: colors.text }]}
+                className="text-[15px] leading-5 font-sans-semibold text-foreground px-0.5"
+                style={{ color: colors.text, fontFamily: geistWeights.semiBold }}
                 testID="analytics-breakdown-title"
               >
                 Breakdown · {selectedPeriodTitle}
               </Text>
 
               {breakdownItems.length === 0 ? (
-                <Text
-                  numberOfLines={1}
-                  style={[styles.emptyBreakdownText, { color: colors.textTertiary }]}
-                  testID="analytics-breakdown-empty"
+                <Card
+                  className="bg-card border-border rounded-2xl p-2"
+                  style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
                 >
-                  No expenses for this period
-                </Text>
+                  <EmptyState
+                    headline="No expenses for this period"
+                    caption="Tap another bar on the chart to inspect a different period."
+                    icon="bar-chart-outline"
+                    testID="analytics-breakdown-empty"
+                  />
+                </Card>
               ) : (
-                <View style={styles.breakdownList} testID="analytics-breakdown-list">
+                <Card
+                  className="bg-card border-border rounded-2xl px-4 py-1"
+                  style={{ backgroundColor: colors.surface, borderColor: colors.separator }}
+                  testID="analytics-breakdown-list"
+                >
                   {breakdownItems.map((item, index) => (
                     <BreakdownRow
                       key={item.id}
+                      categoryId={item.id}
+                      icon={categoryIconMap.get(item.id)}
                       name={item.name}
                       pct={item.pct}
                       amount={formatSen(item.amountSen)}
@@ -382,7 +360,7 @@ export default function AnalyticsScreen() {
                       testID={`analytics-breakdown-row-${item.id}`}
                     />
                   ))}
-                </View>
+                </Card>
               )}
             </View>
           </>
@@ -391,107 +369,3 @@ export default function AnalyticsScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    gap: 16,
-  },
-  errorContainer: {
-    paddingHorizontal: 16,
-  },
-  errorText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.medium,
-  },
-  chipsScrollView: {
-    flexGrow: 0,
-  },
-  chipsScrollContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  segmentWrap: {
-    paddingHorizontal: 16,
-  },
-  loadingBox: {
-    paddingVertical: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  periodHeaderRow: {
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  periodLeft: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  periodCaption: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    fontFamily: geistWeights.medium,
-  },
-  periodRight: {
-    alignItems: 'flex-end',
-    flexShrink: 0,
-    gap: 2,
-  },
-  avgLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '400',
-    fontFamily: geistWeights.regular,
-  },
-  avgValue: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    fontVariant: tabularNumsVariant,
-  },
-  chartSection: {
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  footnote: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  footnoteEmphasis: {
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  breakdownSection: {
-    paddingHorizontal: 16,
-    gap: 4,
-  },
-  breakdownHeaderTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-    marginVertical: 4,
-  },
-  breakdownList: {
-    flexDirection: 'column',
-  },
-  emptyBreakdownText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-    paddingVertical: 12,
-  },
-});

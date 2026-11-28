@@ -3,7 +3,7 @@
 > **Status:** Active · **Plans:** [011](../docs/plans/011-analytics.md), [014](../docs/plans/014-gemini-spending-analysis.md), [020](../docs/plans/020-scope-reset-credit-bills.md) (Phase C: series), [021](../docs/plans/021-new-ui.md)
 
 ## What it does
-- **Category chips:** a horizontal row with "All" plus every category. Selecting a chip filters the chart and the breakdown.
+- **Category chips:** a horizontal row of `CategoryChip`s (tinted icon badge + label) with "All" plus every category. Selecting a chip filters the chart and the breakdown.
 - **Period switcher:** a `SegmentedControl` with Day / Week / Month. Month is the default.
   - Day = the last 30 days.
   - Week = the last 12 Monday-start weeks.
@@ -12,7 +12,7 @@
 - **Selected-period header:**
   - Left: the period title ("Nov 2026", "Week of 23 Nov", "28 Nov"), the category name when filtered, and the period total.
   - Right: "Average per {day|week|month}".
-- **BarChart:** zero-filled bars. The highest bar is selected by default; tap a bar to select another. A footnote reads "Highest: {period} · RMx · tap a bar to compare".
+- **SpendingChartCard** (`ui/SpendingChartCard.tsx`): the header above plus the `BarChart` (dashed gridlines, pill-top bars, active bar highlighted). Zero-filled bars; the highest bar is selected by default, tap another to select. A peak pill reads "Peak: RMx · {period}" (from the service's `highestIndex`) with "tap a bar to compare".
 - **Breakdown:** "Breakdown · {period}". It lists one `BreakdownRow` per category with spend in the selected bar, with amount and %, sorted descending. When a category is filtered, it shows a single row at 100%. With no spend: "No expenses for this period".
 - Data reloads on focus, on pull-to-refresh, and whenever the granularity or category changes.
 - **No AI on this tab today.** `AIAnalysisCard` is not mounted here; see "Changing it".
@@ -21,7 +21,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/analytics.tsx` (also exports `formatPeriodTitle`, `BreakdownItem` = engine `CategoryShare`) |
-| Components | `src/components/ui/BarChart.tsx`, `src/components/ui/BreakdownRow.tsx`, `src/components/ui/Chip.tsx`, `src/components/ui/SegmentedControl.tsx`, `src/components/ui/Money.tsx`, `src/components/ui/ScreenTitleBlock.tsx`; `src/components/analytics/index.ts` (re-exports from the screen) |
+| Components | `src/components/ui/SpendingChartCard.tsx`, `src/components/ui/BarChart.tsx`, `src/components/ui/BreakdownRow.tsx` (tint via `categoryColorFor`), `src/components/ui/CategoryChip.tsx`, `src/components/ui/SegmentedControl.tsx`, `src/components/ui/Money.tsx`, `src/components/ui/ScreenTitleBlock.tsx`; `src/components/analytics/index.ts` (re-exports from the screen) |
 | Service | `src/services/AnalyticsService.ts` (`spendingBreakdown` for the tab, `spendingSeries`, `analyzePeriod`), `src/services/CategoryService.ts` |
 | Engine | `src/engine/spendingSeries.ts`, `src/engine/analytics.ts`, `src/engine/totals.ts` |
 | Repository | `src/repositories/drizzle/expenseRepository.ts` (`query`, `listForMonth`), `src/repositories/drizzle/categoryRepository.ts` |

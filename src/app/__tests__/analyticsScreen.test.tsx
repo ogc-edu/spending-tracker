@@ -7,7 +7,7 @@
  *  - SegmentedControl: Day / Week / Month (default Month);
  *  - Selected period header: caption title over amountL + right-aligned Average per [unit];
  *  - BarChart: svg-powered chart with bars for Day / Week / Month;
- *  - Footnote: 'Highest: [period] · RMx' + ' · tap a bar to compare';
+ *  - Footnote: 'Peak: [period] · RMx' + ' · tap a bar to compare';
  *  - BreakdownRows: categories and percentage shares with progress bar;
  *  - Category selection: chip tap filters series and shows selected category breakdown;
  *  - Bar tap: selects period and updates header, amount, and breakdown rows.
@@ -204,7 +204,7 @@ describe('AnalyticsScreen — Wave 2D UI redesign', () => {
 
     const firstCat = f.categories[0]!;
     expect(hasTestID(tree.root, `analytics-category-${firstCat.id}`)).toBe(true);
-    expect(textOf(tree.root, `analytics-category-${firstCat.id}`)).toBe(firstCat.name);
+    expect(textOf(tree.root, `analytics-category-${firstCat.id}`)).toContain(firstCat.name);
   });
 
   it('renders SegmentedControl with Day / Week / Month options (default Month)', async () => {
@@ -235,7 +235,7 @@ describe('AnalyticsScreen — Wave 2D UI redesign', () => {
 
     expect(hasTestID(tree.root, 'analytics-highest-footnote')).toBe(true);
     const footnote = textOf(tree.root, 'analytics-highest-footnote');
-    expect(footnote).toContain('Highest:');
+    expect(footnote).toContain('Peak:');
     expect(footnote).toContain('tap a bar to compare');
   });
 
