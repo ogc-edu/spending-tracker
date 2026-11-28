@@ -5,9 +5,10 @@
  * the provider's config screen.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import type { ConfigurableAIProvider } from '@/services/AiConfigService';
-import { geistWeights, tabularNumsVariant, useTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
+import { tabularNumsVariant, useTheme } from '@/theme';
 import { PROVIDER_ICONS, PROVIDER_LABELS } from './providerMeta';
 
 export const MASK_BULLETS = '•'.repeat(12);
@@ -35,14 +36,12 @@ export function ProviderRow({
   return (
     <TouchableOpacity
       onPress={onPress}
-      activeOpacity={0.7}
-      style={[
-        styles.row,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.separator,
-        },
-      ]}
+      activeOpacity={0.75}
+      className="flex-row items-center rounded-xl border border-border bg-card min-h-[56px] px-3.5 py-3 mb-2 gap-3"
+      style={{
+        backgroundColor: colors.surface,
+        borderColor: colors.separator,
+      }}
       accessibilityRole="button"
       accessibilityLabel={`${PROVIDER_LABELS[provider]} settings`}
       testID={`ai-provider-row-${provider}`}
@@ -51,21 +50,20 @@ export function ProviderRow({
         name={PROVIDER_ICONS[provider]}
         size={20}
         color={colors.accent}
-        style={styles.icon}
       />
-      <View style={styles.info}>
+      <View className="flex-1 min-w-0 gap-0.5">
         <Text
           numberOfLines={1}
-          style={[styles.name, { color: colors.text }]}
+          className="text-[15px] leading-5 font-sans-semibold text-foreground"
         >
           {PROVIDER_LABELS[provider]}
         </Text>
         <Text
           numberOfLines={1}
+          className="text-[13px] leading-[18px] font-sans text-muted-foreground"
           style={[
-            styles.status,
             { color: colors.textSecondary },
-            configured && styles.masked,
+            configured && { fontVariant: tabularNumsVariant },
           ]}
           testID={`ai-provider-status-${provider}`}
         >
@@ -76,38 +74,3 @@ export function ProviderRow({
     </TouchableOpacity>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    minHeight: 56,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-  },
-  icon: {
-    marginRight: 12,
-  },
-  info: {
-    flex: 1,
-    marginRight: 8,
-  },
-  name: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  status: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-    marginTop: 2,
-  },
-  masked: {
-    fontVariant: tabularNumsVariant,
-  },
-});

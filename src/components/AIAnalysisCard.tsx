@@ -19,10 +19,13 @@
  *  - testID="ai-analysis-summary"
  *  - testID="ai-analysis-point-{index}"
  */
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import type { AIErrorReason, AIResult } from '@/ai/types';
 import { AIUnavailableError } from '@/ai/errors';
-import { TouchTarget } from '@/components/ui/TouchTarget';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Text } from '@/components/ui/text';
 import { useTheme } from '@/theme';
 
 /** Fixed user-facing message per typed failure reason — never raw provider text. */
@@ -69,51 +72,77 @@ export function AIAnalysisCard({
   if (!pending && !error && !result) return null;
 
   return (
-    <View className="mt-3 pt-3 border-t border-border/60" testID="ai-analysis-card">
+    <Card
+      tone={error ? 'danger' : 'tint'}
+      className={error ? 'mt-3 p-4 gap-2.5 rounded-2xl' : 'mt-3 p-4 gap-2.5 rounded-2xl border-primary/40'}
+      testID="ai-analysis-card"
+    >
       {label ? (
-        <Text className="text-xs text-muted-foreground mb-2 font-medium" testID="ai-analysis-label">
-          {label}
-        </Text>
+        <Badge
+          variant="secondary"
+          label={label}
+          testID="ai-analysis-label"
+        />
       ) : null}
 
       {pending ? (
-        <View className="flex-row items-center gap-2 py-1" testID="ai-analysis-pending">
+        <View className="flex-row items-center gap-2.5 py-1" testID="ai-analysis-pending">
           <ActivityIndicator color={colors.accent} />
-          <Text className="text-sm text-muted-foreground font-medium">Analyzing…</Text>
+          <Text
+            className="text-sm font-sans-medium text-muted-foreground"
+          >
+            Analyzing…
+          </Text>
         </View>
       ) : null}
 
       {error ? (
-        <View testID="ai-analysis-error">
-          <Text className="text-sm text-destructive leading-5 font-medium" testID="ai-analysis-error-message">
+        <View className="gap-2.5" testID="ai-analysis-error">
+          <Text
+            className="text-sm font-sans-medium text-destructive leading-5"
+            testID="ai-analysis-error-message"
+          >
             {errorMessage(error)}
           </Text>
-          <TouchTarget
-            minHeight={44}
+          <Button
+            variant="outline"
+            size="sm"
+            label="Retry"
+            icon="refresh-outline"
             onPress={onRetry}
-            accessibilityRole="button"
             accessibilityLabel="Retry the analysis"
-            className="self-start mt-2 border border-border/80 rounded-xl px-4 justify-center items-center active:opacity-70 bg-card"
+            className="self-start"
             testID="ai-analysis-retry"
-          >
-            <Text className="text-sm font-semibold text-foreground">Retry</Text>
-          </TouchTarget>
+          />
         </View>
       ) : null}
 
       {!pending && !error && result ? (
-        <View testID="ai-analysis-result">
-          <Text className="text-sm text-foreground font-semibold leading-5 mb-2" testID="ai-analysis-summary">
+        <View className="gap-2" testID="ai-analysis-result">
+          <Text
+            className="text-sm font-sans-semibold text-foreground leading-5"
+            testID="ai-analysis-summary"
+          >
             {result.summary}
           </Text>
           {result.points.map((point, index) => (
-            <View key={index} className="flex-row items-start gap-2.5 mt-2" testID={`ai-analysis-point-${index}`}>
-              <View className="w-1.5 h-1.5 rounded-full bg-cyan-500 mt-2" />
-              <Text className="flex-1 text-sm text-muted-foreground leading-5">{point}</Text>
+            <View
+              key={index}
+              className="flex-row items-start gap-2.5"
+              testID={`ai-analysis-point-${index}`}
+            >
+              <View
+                className="w-1.5 h-1.5 rounded-full bg-primary mt-2"
+              />
+              <Text
+                className="flex-1 text-sm font-sans text-muted-foreground leading-5"
+              >
+                {point}
+              </Text>
             </View>
           ))}
         </View>
       ) : null}
-    </View>
+    </Card>
   );
 }

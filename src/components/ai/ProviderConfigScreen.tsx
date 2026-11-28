@@ -1,6 +1,6 @@
 /**
  * Plan 013 — ProviderConfigScreen: per-provider BYOK configuration (PRD AI-6..10).
- * Restyled to SettingsGroup + theme tokens for new UI design system.
+ * Restyled to RNR primitives + NativeWind + useTheme for new UI design system.
  *
  * Flow: masked key field (paste/add/replace) → Test Connection (distinct
  * ✓/✕ results, never the raw credential) → discovered model picker, or a
@@ -12,22 +12,16 @@
  * in memory for test/discovery calls — never rendered, never logged.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import type { AIService } from '@/ai/AIService';
 import type { ModelInfo, TestResult, TestStep } from '@/ai/types';
 import type { AiConfigService, ConfigurableAIProvider } from '@/services/AiConfigService';
-import { geistWeights, useTheme } from '@/theme';
+import { KeyboardAwareScrollView } from '@/components/KeyboardAwareScrollView';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/input';
 import { SettingsGroup } from '@/components/ui/SettingsGroup';
+import { Text } from '@/components/ui/text';
+import { useTheme } from '@/theme';
 import { maskKeySuffix } from './ProviderRow';
 import { PROVIDER_LABELS } from './providerMeta';
 import { ModelPicker } from './ModelPicker';
@@ -112,8 +106,6 @@ export function ProviderConfigScreen({
         setHasKey(true);
         setStoredKey(key);
         setModel(prefs);
-        // Auto-populate the picker; a failure here is not yet "manual mode"
-        // (no Test result) — the Test button decides that.
         setDiscoveryLoading(true);
         try {
           const list = await service.listModels(provider, key);
@@ -154,11 +146,11 @@ export function ProviderConfigScreen({
         signal: controller.signal,
         onStep: setTestStep,
       });
-      if (controller.signal.aborted) return; // stopped — no badge, no discovery
+      if (controller.signal.aborted) return;
       setTestResult(result);
       if (result.ok) await discover(effectiveKey);
     } catch (error: unknown) {
-      if (controller.signal.aborted) return; // stop already handled in finally
+      if (controller.signal.aborted) return;
       setTestResult({ ok: false, reason: 'unknown' });
       Alert.alert('Test Connection', errMsg(error));
     } finally {
@@ -186,7 +178,6 @@ export function ProviderConfigScreen({
       setStoredKey(key);
       setKeyText('');
       setTestResult(null);
-      // Populate the picker with the saved key (the Test button re-runs it).
       void discover(key);
     } catch (error: unknown) {
       Alert.alert('Save key', errMsg(error));
@@ -238,22 +229,33 @@ export function ProviderConfigScreen({
 
   if (!ready) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
+      <View
+        className="flex-1 items-center justify-center bg-background"
+      >
         <ActivityIndicator color={colors.accent} />
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.bg }]}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAwareScrollView
+      contentContainerStyle={{
+        paddingHorizontal: 16,
+        paddingTop: 16,
+        paddingBottom: 48,
+        gap: 20,
+      }}
       testID="provider-config-screen"
     >
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>{providerLabel}</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+      <View className="gap-1">
+        <Text
+          className="text-2xl leading-[30px] font-sans-bold text-foreground"
+        >
+          {providerLabel}
+        </Text>
+        <Text
+          className="text-[13px] leading-[18px] font-sans text-muted-foreground"
+        >
           Bring your own {providerLabel} API key. The key is stored securely on this device and sent
           only to {providerLabel}.
         </Text>
@@ -261,91 +263,51 @@ export function ProviderConfigScreen({
 
       {/* API Key Group */}
       <SettingsGroup title="API key">
-        <View style={styles.groupBody}>
-          <TextInput
+        <View className="p-3.5 gap-3">
+          <Input
             value={keyText}
             onChangeText={setKeyText}
             placeholder={
               hasKey ? 'Enter a new key to replace the current one' : 'Paste your API key'
             }
-            placeholderTextColor={colors.textTertiary}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
-            style={[
-              styles.input,
-              {
-                borderColor: colors.separator,
-                backgroundColor: colors.fill,
-                color: colors.text,
-              },
-            ]}
             testID="ai-key-input"
           />
 
           {hasKey && storedKey ? (
             <Text
               numberOfLines={1}
-              style={[styles.maskedHint, { color: colors.textSecondary }]}
+              className="text-xs leading-4 font-sans-medium text-muted-foreground"
               testID="ai-key-masked"
             >
               Current key: {maskKeySuffix(storedKey)}
             </Text>
           ) : null}
 
-          <View style={styles.buttonRow}>
-            <TouchableOpacity
-              onPress={() => void saveKey()}
+          <View className="flex-row items-center gap-2">
+            <Button
+              label={hasKey ? 'Replace key' : 'Save key'}
+              variant="primary"
+              size="sm"
+              flex
+              busy={saving}
               disabled={!keyText.trim() || saving}
-              accessibilityRole="button"
+              onPress={() => void saveKey()}
               testID="ai-save-key-button"
-              activeOpacity={0.8}
-              style={[
-                styles.button,
-                styles.buttonFlex,
-                {
-                  backgroundColor: colors.accent,
-                  opacity: !keyText.trim() || saving ? 0.4 : 1,
-                },
-              ]}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={colors.onAccent} />
-              ) : (
-                <Text
-                  numberOfLines={1}
-                  style={[styles.buttonLabel, { color: colors.onAccent }]}
-                >
-                  {hasKey ? 'Replace key' : 'Save key'}
-                </Text>
-              )}
-            </TouchableOpacity>
+            />
 
             {hasKey ? (
-              <TouchableOpacity
-                onPress={removeKey}
+              <Button
+                label="Remove"
+                variant="outline"
+                size="sm"
+                icon="trash-outline"
                 disabled={removing}
-                accessibilityRole="button"
+                onPress={removeKey}
                 testID="ai-remove-key-button"
-                activeOpacity={0.8}
-                style={[
-                  styles.button,
-                  {
-                    backgroundColor: colors.fillStrong,
-                    borderColor: colors.danger,
-                    borderWidth: 1,
-                    opacity: removing ? 0.4 : 1,
-                  },
-                ]}
-              >
-                <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                <Text
-                  numberOfLines={1}
-                  style={[styles.buttonLabel, { color: colors.danger }]}
-                >
-                  Remove
-                </Text>
-              </TouchableOpacity>
+              />
             ) : null}
           </View>
         </View>
@@ -353,70 +315,41 @@ export function ProviderConfigScreen({
 
       {/* Connection Group */}
       <SettingsGroup title="Connection">
-        <View style={styles.groupBody}>
-          <View style={styles.buttonRow}>
-            <TouchableOpacity
-              onPress={() => void runTest()}
+        <View className="p-3.5 gap-3">
+          <View className="flex-row items-center gap-2">
+            <Button
+              label={testing ? 'Testing…' : 'Test Connection'}
+              variant="secondary"
+              size="sm"
+              flex
+              busy={testing}
+              icon={testing ? undefined : 'sparkles-outline'}
               disabled={!effectiveKey || testing}
-              accessibilityRole="button"
+              onPress={() => void runTest()}
               testID="ai-test-button"
-              activeOpacity={0.8}
-              style={[
-                styles.button,
-                styles.buttonFlex,
-                {
-                  backgroundColor: colors.fillStrong,
-                  borderColor: colors.separatorStrong,
-                  borderWidth: 1,
-                  opacity: !effectiveKey || testing ? 0.4 : 1,
-                },
-              ]}
-            >
-              {testing ? (
-                <ActivityIndicator size="small" color={colors.text} />
-              ) : (
-                <Ionicons name="sparkles-outline" size={16} color={colors.text} />
-              )}
-              <Text
-                numberOfLines={1}
-                style={[styles.buttonLabel, { color: colors.text }]}
-              >
-                {testing ? 'Testing…' : 'Test Connection'}
-              </Text>
-            </TouchableOpacity>
+            />
 
             {testing ? (
-              <TouchableOpacity
+              <Button
+                label="Stop"
+                variant="destructive"
+                size="sm"
+                icon="stop-circle-outline"
                 onPress={stopTest}
-                accessibilityRole="button"
                 testID="ai-stop-test-button"
-                activeOpacity={0.8}
-                style={[
-                  styles.button,
-                  {
-                    backgroundColor: colors.fillStrong,
-                    borderColor: colors.danger,
-                    borderWidth: 1,
-                  },
-                ]}
-              >
-                <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
-                <Text
-                  numberOfLines={1}
-                  style={[styles.buttonLabel, { color: colors.danger }]}
-                >
-                  Stop
-                </Text>
-              </TouchableOpacity>
+              />
             ) : null}
           </View>
 
           {testing && testStep ? (
-            <View style={styles.stepRow} testID="ai-test-step">
-              <View style={[styles.stepDot, { backgroundColor: colors.accent }]} />
+            <View className="flex-row items-center gap-2" testID="ai-test-step">
+              <View
+                className="w-1.5 h-1.5 rounded-full bg-primary"
+                style={{ backgroundColor: colors.accent }}
+              />
               <Text
                 numberOfLines={1}
-                style={[styles.stepText, { color: colors.textSecondary }]}
+                className="flex-1 text-xs leading-4 font-sans text-muted-foreground"
               >
                 {stepLabel(testStep)}
               </Text>
@@ -426,7 +359,7 @@ export function ProviderConfigScreen({
           {testStopped ? (
             <Text
               numberOfLines={1}
-              style={[styles.stoppedText, { color: colors.textTertiary }]}
+              className="text-xs leading-4 font-sans text-muted-foreground"
               testID="ai-test-stopped"
             >
               Connection test stopped.
@@ -436,7 +369,7 @@ export function ProviderConfigScreen({
           {!effectiveKey ? (
             <Text
               numberOfLines={1}
-              style={[styles.note, { color: colors.textTertiary }]}
+              className="text-xs leading-4 font-sans text-muted-foreground"
             >
               Enter a key to test the connection.
             </Text>
@@ -448,10 +381,10 @@ export function ProviderConfigScreen({
 
       {/* Model Selection Group */}
       <SettingsGroup title="Model">
-        <View style={styles.groupBody}>
+        <View className="p-3.5 gap-3">
           {discoveryLoading ? (
             <ActivityIndicator
-              style={styles.loading}
+              className="self-center py-4"
               color={colors.accent}
               testID="ai-model-loading"
             />
@@ -467,110 +400,6 @@ export function ProviderConfigScreen({
           )}
         </View>
       </SettingsGroup>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 48,
-    gap: 20,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  header: {
-    gap: 4,
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-  subtitle: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-  },
-  groupBody: {
-    padding: 14,
-    gap: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    minHeight: 46,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    lineHeight: 18,
-    fontFamily: geistWeights.regular,
-  },
-  maskedHint: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.medium,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 10,
-    minHeight: 44,
-    paddingHorizontal: 16,
-  },
-  buttonFlex: {
-    flex: 1,
-  },
-  buttonLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  stepText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  stoppedText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  note: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-  },
-  loading: {
-    alignSelf: 'center',
-    paddingVertical: 16,
-  },
-});

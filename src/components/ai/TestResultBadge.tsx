@@ -3,8 +3,9 @@
  * Distinct, user-addressable failure labels per reason — never the raw
  * credential and never raw error text from the provider.
  */
-import { StyleSheet, Text, View } from 'react-native';
-import { geistWeights, useTheme } from '@/theme';
+import { View } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { useTheme } from '@/theme';
 import type { TestResult, TestResultReason } from '@/ai/types';
 
 export const TEST_RESULT_LABELS: Record<TestResultReason, string> = {
@@ -22,25 +23,24 @@ export function TestResultBadge({
   result: TestResult | null;
   providerLabel: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
 
   if (!result) return null;
 
   if (result.ok) {
     return (
       <View
-        style={[
-          styles.badge,
-          {
-            backgroundColor: colors.fillStrong,
-            borderColor: colors.accent,
-          },
-        ]}
+        className="rounded-xl border border-primary/40 bg-primary/15 px-3 py-2.5 my-1"
+        style={{
+          backgroundColor:
+            scheme === 'dark' ? 'rgba(16,185,129,0.15)' : colors.selectedBg,
+          borderColor: colors.accent,
+        }}
         testID="ai-test-result-ok"
       >
         <Text
           numberOfLines={1}
-          style={[styles.text, { color: colors.accent }]}
+          className="text-sm leading-[18px] font-sans-semibold text-primary"
         >
           ✓ {providerLabel} connection successful
         </Text>
@@ -50,38 +50,20 @@ export function TestResultBadge({
 
   return (
     <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor: colors.fillStrong,
-          borderColor: colors.danger,
-        },
-      ]}
+      className="rounded-xl border border-destructive/40 bg-destructive/15 px-3 py-2.5 my-1"
+      style={{
+        backgroundColor:
+          scheme === 'dark' ? 'rgba(251,113,133,0.15)' : 'rgba(190,18,60,0.08)',
+        borderColor: colors.danger,
+      }}
       testID={`ai-test-result-${result.reason}`}
     >
       <Text
         numberOfLines={1}
-        style={[styles.text, { color: colors.danger }]}
+        className="text-sm leading-[18px] font-sans-semibold text-destructive"
       >
         ✕ {TEST_RESULT_LABELS[result.reason]}
       </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  badge: {
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  text: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-});

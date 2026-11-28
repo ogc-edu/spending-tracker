@@ -484,4 +484,38 @@ describe('Home layout (Wave 2 redesign)', () => {
       expect(hasTestID(tree.root, gone)).toBe(false);
     }
   });
+
+  it('renders Quick Action Row, Due bento tile, and upcoming due rows with countdown badges', async () => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    const tree = await renderDashboard(
+      buildFixture({
+        upcomingItems: [
+          {
+            commitmentId: 42,
+            name: 'Fibre Broadband',
+            dueDate: todayStr,
+            amountSen: 14_900,
+            frequency: 'monthly',
+          },
+        ],
+      }),
+    );
+
+    expect(hasTestID(tree.root, 'home-payslip-received')).toBe(true);
+    expect(hasTestID(tree.root, 'home-add-expense')).toBe(true);
+    expect(hasTestID(tree.root, 'home-due-bento')).toBe(true);
+    expect(hasTestID(tree.root, 'upcoming-row-42')).toBe(true);
+    expect(textOf(tree.root, 'upcoming-row-42')).toContain('Today');
+  });
+
+  it('renders framed zero-account onboarding state when accountCount is 0', async () => {
+    const tree = await renderDashboard(buildFixture({ accountCount: 0 }));
+    expect(hasTestID(tree.root, 'dashboard-empty-accounts')).toBe(true);
+    expect(hasTestID(tree.root, 'dashboard-empty-accounts-action')).toBe(true);
+  });
 });

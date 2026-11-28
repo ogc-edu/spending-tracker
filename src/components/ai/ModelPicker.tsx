@@ -4,9 +4,14 @@
  * AI-8). No model ids are hardcoded anywhere — the list comes from discovery;
  * manual entry carries whatever the user types.
  */
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ModelInfo } from '@/ai/types';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/input';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, useTheme } from '@/theme';
 
 export function ModelPicker({
@@ -26,69 +31,48 @@ export function ModelPicker({
   manualValue: string;
   onManualChange: (text: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
 
   if (manual) {
     return (
-      <View style={styles.block} testID="ai-model-manual">
+      <View className="gap-2.5 my-1" testID="ai-model-manual">
         <Text
           numberOfLines={1}
-          style={[styles.label, { color: colors.textSecondary }]}
+          className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
         >
           Model ID (manual)
         </Text>
-        <TextInput
+        <Input
           value={manualValue}
           onChangeText={onManualChange}
           placeholder="Enter a model ID"
-          placeholderTextColor={colors.textTertiary}
           autoCapitalize="none"
           autoCorrect={false}
-          style={[
-            styles.input,
-            {
-              borderColor: colors.separator,
-              backgroundColor: colors.fill,
-              color: colors.text,
-            },
-          ]}
           testID="ai-model-manual-input"
         />
         <Text
-          style={[styles.note, { color: colors.textTertiary }]}
+          className="text-xs leading-4 font-sans text-muted-foreground"
         >
           Discovery failed — enter the model ID manually (must be valid for the test to pass).
         </Text>
-        <TouchableOpacity
-          onPress={() => manualValue.trim() && onSelect(manualValue.trim())}
+        <Button
+          label="Use this model"
+          variant="primary"
+          size="sm"
           disabled={!manualValue.trim()}
-          activeOpacity={0.7}
-          style={[
-            styles.useButton,
-            {
-              backgroundColor: colors.accent,
-              opacity: !manualValue.trim() ? 0.4 : 1,
-            },
-          ]}
-          accessibilityRole="button"
+          onPress={() => manualValue.trim() && onSelect(manualValue.trim())}
+          className="self-start"
           testID="ai-model-manual-use"
-        >
-          <Text
-            numberOfLines={1}
-            style={[styles.useButtonLabel, { color: colors.onAccent }]}
-          >
-            Use this model
-          </Text>
-        </TouchableOpacity>
+        />
       </View>
     );
   }
 
   if (models.length === 0) {
     return (
-      <View style={styles.block} testID="ai-model-empty">
+      <View className="py-1" testID="ai-model-empty">
         <Text
-          style={[styles.note, { color: colors.textTertiary }]}
+          className="text-xs leading-4 font-sans text-muted-foreground"
         >
           Test the connection to discover available models.
         </Text>
@@ -97,10 +81,10 @@ export function ModelPicker({
   }
 
   return (
-    <View style={styles.block} testID="ai-model-list">
+    <View className="gap-2 my-1" testID="ai-model-list">
       <Text
         numberOfLines={1}
-        style={[styles.label, { color: colors.textSecondary }]}
+        className="text-[13px] leading-[18px] font-sans-medium text-muted-foreground"
       >
         Model
       </Text>
@@ -110,14 +94,21 @@ export function ModelPicker({
           <TouchableOpacity
             key={m.id}
             onPress={() => onSelect(m.id)}
-            activeOpacity={0.7}
-            style={[
-              styles.modelRow,
-              {
-                borderColor: active ? colors.accent : colors.separator,
-                backgroundColor: colors.fill,
-              },
-            ]}
+            activeOpacity={0.75}
+            className={cn(
+              'flex-row items-center gap-2.5 rounded-xl border min-h-[48px] px-3 py-2.5',
+              active
+                ? 'border-primary bg-primary/10'
+                : 'border-border bg-secondary'
+            )}
+            style={{
+              borderColor: active ? colors.accent : colors.separator,
+              backgroundColor: active
+                ? scheme === 'dark'
+                  ? 'rgba(16,185,129,0.12)'
+                  : colors.selectedBg
+                : colors.fill,
+            }}
             accessibilityRole="radio"
             accessibilityState={{ selected: active }}
             testID={`ai-model-option-${m.id}`}
@@ -127,113 +118,33 @@ export function ModelPicker({
               size={18}
               color={active ? colors.accent : colors.textTertiary}
             />
-            <View style={styles.modelInfo}>
+            <View className="flex-1 min-w-0">
               <Text
                 numberOfLines={1}
-                style={[
-                  styles.modelId,
-                  {
-                    color: active ? colors.accent : colors.text,
-                  },
-                ]}
+                className={cn(
+                  'text-sm leading-[18px] font-sans-semibold',
+                  active ? 'text-primary' : 'text-foreground'
+                )}
+                style={{
+                  color: active ? colors.accent : colors.text,
+                  fontFamily: geistWeights.semiBold,
+                }}
               >
                 {m.id}
               </Text>
               {m.label && m.label !== m.id ? (
                 <Text
                   numberOfLines={1}
-                  style={[styles.modelLabel, { color: colors.textTertiary }]}
+                  className="text-xs leading-4 font-sans text-muted-foreground mt-0.5"
                 >
                   {m.label}
                 </Text>
               ) : null}
             </View>
-            {active ? (
-              <Text
-                numberOfLines={1}
-                style={[styles.activeTag, { color: colors.accent }]}
-              >
-                Selected
-              </Text>
-            ) : null}
+            {active ? <Badge variant="default" label="Selected" /> : null}
           </TouchableOpacity>
         );
       })}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  block: {
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  label: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: geistWeights.medium,
-    marginBottom: 6,
-  },
-  note: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-    marginBottom: 10,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    minHeight: 44,
-    marginBottom: 8,
-    fontFamily: geistWeights.regular,
-  },
-  useButton: {
-    alignSelf: 'flex-start',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  useButtonLabel: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  modelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    minHeight: 44,
-    marginBottom: 6,
-  },
-  modelInfo: {
-    flex: 1,
-  },
-  modelId: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  modelLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-    marginTop: 1,
-  },
-  activeTag: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-});

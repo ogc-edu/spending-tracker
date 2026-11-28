@@ -1,20 +1,17 @@
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   Keyboard,
   ScrollView,
-  StyleSheet,
-  Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { MAX_QUESTION_CHARS } from '@/ai/types';
 import { AIAnalysisCard, type AIAnalysisState } from '@/components/AIAnalysisCard';
 import { Chip } from '@/components/ui/Chip';
-import { Glyph } from '@/components/ui/Glyph';
+import { IconButton } from '@/components/ui/IconButton';
 import { Sheet } from '@/components/ui/Sheet';
-import { geistWeights, useTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
+import { useTheme } from '@/theme';
 
 export const ASK_SUGGESTIONS = [
   'What do I need to pay by the end of this month?',
@@ -65,24 +62,26 @@ export function AskAiSheet({
       visible={visible}
       onClose={onClose}
       title="Ask about your money"
+      showClose
       titleTestID="ask-ai-sheet-title"
       cardTestID="ask-ai-sheet"
     >
-      <View testID="ai-daily-insight" style={styles.container}>
-        <View testID="ask-ai-card">
+      <View testID="ai-daily-insight" className="gap-3">
+        <View testID="ask-ai-card" className="gap-2.5">
           <Text
             numberOfLines={1}
-            style={[styles.subtitle, { color: colors.textSecondary }]}
+            className="text-xs leading-4 font-sans-medium text-muted-foreground"
           >
-            Answers use your current numbers only.
+            Private: only totals and category names are shared, never your notes.
           </Text>
 
-          {/* Suggestions row */}
+          {/* Suggestions row — bleed horizontally inside sheet so last chip never clips */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.chipRow}
+            className="-mx-5 grow-0"
+            contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 4, gap: 8 }}
             testID="ask-ai-suggestions"
           >
             {ASK_SUGGESTIONS.map((suggestion, index) => (
@@ -91,20 +90,15 @@ export function AskAiSheet({
                 label={suggestion}
                 disabled={ai.pending || disabled}
                 onPress={() => submit(suggestion)}
+                className="shrink-0"
                 testID={`ask-ai-suggestion-${index}`}
               />
             ))}
           </ScrollView>
 
-          {/* Input row */}
+          {/* Bordered rounded-2xl input bar with embedded emerald send IconButton */}
           <View
-            style={[
-              styles.inputRow,
-              {
-                backgroundColor: colors.fill,
-                borderColor: colors.separator,
-              },
-            ]}
+            className="flex-row items-center rounded-full border border-border bg-secondary pl-4 pr-1.5 py-1 min-h-[54px] mt-1 gap-2"
           >
             <TextInput
               value={text}
@@ -112,44 +106,23 @@ export function AskAiSheet({
               onSubmitEditing={() => submit(text)}
               placeholder="Ask a question about your money…"
               placeholderTextColor={colors.textTertiary}
-              style={[
-                styles.input,
-                {
-                  color: colors.text,
-                },
-              ]}
+              className="flex-1 text-sm font-sans-medium py-2.5 text-foreground"
               maxLength={MAX_QUESTION_CHARS}
               returnKeyType="send"
               editable={!disabled}
               accessibilityLabel="Ask a question about your money"
               testID="ask-ai-input"
             />
-            <TouchableOpacity
-              onPress={() => submit(text)}
+            <IconButton
+              icon={ai.pending ? 'hourglass-outline' : 'arrow-up'}
+              variant={canSend ? 'primary' : 'secondary'}
               disabled={!canSend}
-              accessibilityRole="button"
+              onPress={() => submit(text)}
               accessibilityLabel="Send question"
-              accessibilityState={{ disabled: !canSend, busy: ai.pending }}
-              activeOpacity={0.8}
-              style={[
-                styles.sendButton,
-                {
-                  backgroundColor: canSend ? colors.accent : colors.fillStrong,
-                },
-              ]}
+              size={44}
+              glyphSize={18}
               testID="ask-ai-send"
-            >
-              {ai.pending ? (
-                <ActivityIndicator size="small" color={colors.onAccent} />
-              ) : (
-                <Glyph
-                  name="chevron"
-                  size={18}
-                  color={canSend ? colors.onAccent : colors.textTertiary}
-                  strokeWidth={2.2}
-                />
-              )}
-            </TouchableOpacity>
+            />
           </View>
 
           {/* Shared AI Analysis Result */}
@@ -159,45 +132,3 @@ export function AskAiSheet({
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    gap: 12,
-  },
-  subtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.medium,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  chipRow: {
-    gap: 8,
-    paddingVertical: 4,
-    paddingRight: 16,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingLeft: 12,
-    paddingRight: 6,
-    minHeight: 48,
-    marginTop: 6,
-  },
-  input: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: geistWeights.medium,
-    paddingVertical: 10,
-    paddingRight: 8,
-  },
-  sendButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

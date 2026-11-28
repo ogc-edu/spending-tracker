@@ -4,10 +4,13 @@
  * "No AI provider configured" empty state. No automatic fallback — the user
  * picks the active provider explicitly, one tap to switch.
  */
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { AIProviderName } from '@/ai/types';
 import type { ConfigurableAIProvider } from '@/services/AiConfigService';
+import { Badge } from '@/components/ui/Badge';
+import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { geistWeights, useTheme } from '@/theme';
 import { PROVIDER_ICONS, PROVIDER_LABELS } from './providerMeta';
 
@@ -20,31 +23,29 @@ export function ActiveProviderSelector({
   active: AIProviderName | null;
   onSelect: (provider: ConfigurableAIProvider) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
 
   if (configured.length === 0) {
     return (
       <View
-        style={[
-          styles.empty,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.separator,
-          },
-        ]}
+        className="flex-row items-center gap-3 rounded-xl border border-border bg-secondary px-3.5 py-3 mb-4"
+        style={{
+          backgroundColor: colors.fill,
+          borderColor: colors.separator,
+        }}
         testID="ai-active-selector-empty"
       >
         <Ionicons name="sparkles-outline" size={18} color={colors.textTertiary} />
-        <View style={styles.emptyInfo}>
+        <View className="flex-1 min-w-0 gap-0.5">
           <Text
             numberOfLines={1}
-            style={[styles.emptyTitle, { color: colors.text }]}
+            className="text-sm leading-[18px] font-sans-semibold text-foreground"
           >
             No AI provider configured
           </Text>
           <Text
             numberOfLines={1}
-            style={[styles.emptyNote, { color: colors.textSecondary }]}
+            className="text-xs leading-4 font-sans text-muted-foreground"
           >
             Configure Gemini or DeepSeek to enable AI analysis.
           </Text>
@@ -54,21 +55,28 @@ export function ActiveProviderSelector({
   }
 
   return (
-    <View style={styles.block} testID="ai-active-selector">
+    <View className="gap-2 mb-4" testID="ai-active-selector">
       {configured.map((provider) => {
         const isActive = active === provider;
         return (
           <TouchableOpacity
             key={provider}
             onPress={() => onSelect(provider)}
-            activeOpacity={0.7}
-            style={[
-              styles.option,
-              {
-                backgroundColor: colors.surface,
-                borderColor: isActive ? colors.accent : colors.separator,
-              },
-            ]}
+            activeOpacity={0.75}
+            className={cn(
+              'flex-row items-center gap-2.5 rounded-xl border min-h-[48px] px-3.5 py-3',
+              isActive
+                ? 'border-primary bg-primary/10'
+                : 'border-border bg-secondary/50'
+            )}
+            style={{
+              backgroundColor: isActive
+                ? scheme === 'dark'
+                  ? 'rgba(16,185,129,0.12)'
+                  : colors.selectedBg
+                : colors.fill,
+              borderColor: isActive ? colors.accent : colors.separator,
+            }}
             accessibilityRole="radio"
             accessibilityState={{ selected: isActive }}
             testID={`ai-active-option-${provider}`}
@@ -80,33 +88,23 @@ export function ActiveProviderSelector({
             />
             <Text
               numberOfLines={1}
-              style={[
-                styles.optionLabel,
-                {
-                  color: isActive ? colors.accent : colors.text,
-                },
-              ]}
+              className={cn(
+                'flex-1 text-sm leading-[18px] font-sans-semibold',
+                isActive ? 'text-primary' : 'text-foreground'
+              )}
+              style={{
+                color: isActive ? colors.accent : colors.text,
+                fontFamily: geistWeights.semiBold,
+              }}
             >
               {PROVIDER_LABELS[provider]}
             </Text>
             {isActive ? (
-              <View
-                style={[
-                  styles.activeTag,
-                  {
-                    backgroundColor: colors.fillStrong,
-                    borderColor: colors.accent,
-                  },
-                ]}
+              <Badge
+                variant="default"
+                label="Active"
                 testID={`ai-active-tag-${provider}`}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={[styles.activeTagLabel, { color: colors.accent }]}
-                >
-                  Active
-                </Text>
-              </View>
+              />
             ) : null}
           </TouchableOpacity>
         );
@@ -114,64 +112,3 @@ export function ActiveProviderSelector({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  block: {
-    marginBottom: 16,
-  },
-  empty: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 16,
-  },
-  emptyInfo: {
-    flex: 1,
-  },
-  emptyTitle: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  emptyNote: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: geistWeights.regular,
-    marginTop: 2,
-  },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: 12,
-    minHeight: 48,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-  },
-  optionLabel: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    fontFamily: geistWeights.semiBold,
-  },
-  activeTag: {
-    borderRadius: 6,
-    borderWidth: 1,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-  },
-  activeTagLabel: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '700',
-    fontFamily: geistWeights.bold,
-  },
-});

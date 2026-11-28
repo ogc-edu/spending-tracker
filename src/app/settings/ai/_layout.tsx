@@ -6,7 +6,7 @@
  * covers the Settings tab that links here).
  */
 import { Stack } from 'expo-router';
-import { useTheme } from '@/theme';
+import { geistWeights, useTheme } from '@/theme';
 
 export default function AiSettingsLayout() {
   const { colors } = useTheme();
@@ -16,8 +16,13 @@ export default function AiSettingsLayout() {
       screenOptions={{
         headerShown: true,
         headerTintColor: colors.text,
-        headerTitleStyle: { color: colors.text },
+        headerTitleStyle: {
+          color: colors.text,
+          fontFamily: geistWeights.semiBold,
+          fontSize: 17,
+        },
         headerStyle: { backgroundColor: colors.bg },
+        headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.bg },
       }}
     >

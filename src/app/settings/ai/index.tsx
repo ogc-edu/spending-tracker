@@ -8,7 +8,7 @@
  * source of truth, so returning from a provider screen refreshes the list.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/AuthProvider';
@@ -22,8 +22,9 @@ import {
 import { ActiveProviderSelector } from '@/components/ai/ActiveProviderSelector';
 import { PROVIDER_LABELS } from '@/components/ai/providerMeta';
 import { useToast } from '@/components/ToastProvider';
+import { Card } from '@/components/ui/Card';
 import { SettingsGroup, SettingsRow } from '@/components/ui/SettingsGroup';
-import { spacing, typography, useTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -39,7 +40,6 @@ export default function AiSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { authService } = useAuth();
   const toast = useToast();
-  const { colors } = useTheme();
 
   const config = useMemo(
     () => new AiConfigService(repositories().settings, authService),
@@ -95,17 +95,25 @@ export default function AiSettingsScreen() {
     active === 'gemini' || active === 'deepseek' ? !status[active]?.model : false;
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.bg }]} testID="ai-settings-screen">
+    <View
+      className="flex-1 bg-background"
+      testID="ai-settings-screen"
+    >
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl },
-        ]}
+        contentContainerStyle={{
+          padding: 16,
+          gap: 20,
+          paddingBottom: Math.max(insets.bottom, 16) + 24,
+        }}
       >
         {error ? (
-          <Text style={[styles.note, { color: colors.danger }]} testID="ai-settings-error">
-            {error}
-          </Text>
+          <Card tone="danger" className="p-3.5" testID="ai-settings-error">
+            <Text
+              className="text-xs leading-4 font-sans-medium text-destructive"
+            >
+              {error}
+            </Text>
+          </Card>
         ) : null}
 
         <SettingsGroup
@@ -116,7 +124,7 @@ export default function AiSettingsScreen() {
               : 'Only providers with a saved API key can be made active.'
           }
         >
-          <View style={styles.selector}>
+          <View className="px-3.5 pt-3.5">
             <ActiveProviderSelector
               configured={configured}
               active={active}
@@ -146,10 +154,3 @@ export default function AiSettingsScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { padding: spacing.screenX, gap: spacing.sectionGap },
-  selector: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
-  note: { fontSize: typography.caption },
-});
