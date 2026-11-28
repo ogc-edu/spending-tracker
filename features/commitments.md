@@ -63,7 +63,7 @@
   - Cancelled and archived commitments are rejected.
   - **Statement settlement:** if any expense points at the commitment through `expenses.linked_commitment_id` (`tx.countLinkedExpenses > 0`, i.e. an `SPL-…`/`MaybankCC-…` statement built from purchases), steps 3, 4 and 6 are skipped. The purchases are already expenses and were already charged to their accounts, so the payment only records the paid row and draws `remaining_sen` down. The chosen account is validated but its balance is not moved. `unPay` needs no special case: with no linked repayment expense it only deletes the payment and restores remaining.
 - **`unPay`** is the exact inverse in one transaction: reverse the balance using the linked expense's account and amount, delete the expense, delete the payment, restore remaining. If the commitment was completed and now owes money, it reopens. Any paid slot can be un-paid, not just the latest.
-- **Cancel is terminal**, but `CommitmentService.cancel` currently has **no UI entry point**; only tests call it.
+- **No cancel path:** the `'cancelled'` status still exists (legacy rows are rejected by `markPaid`/`update` and excluded from upcoming), but nothing sets it; the unused `CommitmentService.cancel` was removed. Use Delete (archive) instead.
 - **Delete (C1):** if any paid payments exist it sets `archived_at`; otherwise it hard-deletes.
   - **In progress (uncommitted):** `delete` will first call `tx.unlinkExpenses`, which sets `expenses.linked_commitment_id = NULL`. Without it, the foreign key blocks deleting a statement commitment such as `SPL-Oct` that expenses point to.
 - **Upcoming / "due by end of month"** = every unpaid slot with `dueDate < windowEnd` (the start of next month), including overdue slots. Cancelled and archived commitments are excluded. A paid slot counts as spent (an expense), never as upcoming, so nothing is counted twice *within commitments*.
@@ -72,7 +72,7 @@
 
 ## Tests
 - `src/engine/__tests__/commitments.test.ts`: remainder slot, day clamping (including leap years), end-date cap, window bounds, ongoing schedules requiring a `to`, `commitmentSlotAt` lookups, `remainingAfterPaid`, `upcomingCommitments`, `compareByNextDue`.
-- `src/services/__tests__/commitmentService.test.ts`: create shapes and validation, markPaid (balance signs, null account, recreating the category, idempotency, cancelled/archived, auto-complete), unPay reversal and re-pay, cancel, schedule bound, delete-vs-archive (plus the in-progress unlink test), upcoming, user isolation, update.
+- `src/services/__tests__/commitmentService.test.ts`: create shapes and validation, markPaid (balance signs, null account, recreating the category, idempotency, cancelled/archived, auto-complete), unPay reversal and re-pay, schedule bound, delete-vs-archive (plus the in-progress unlink test), upcoming, user isolation, update.
 - `src/repositories/drizzle/__tests__/commitmentRepository.test.ts`: user scoping, archived split, transaction rollback, only paid rows stored.
 - `src/components/__tests__/commitmentFormSchema.test.ts`, `src/components/__tests__/scheduleRow.test.tsx`, `src/app/__tests__/commitmentsScreen.test.tsx` (ordering, row test IDs).
 - `src/engine/__tests__/cashflow.integration.test.ts`: "due by end of month" totals; "statement commitments count once" (settlement adds no expense or balance move, ordinary commitments still do).

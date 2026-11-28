@@ -12,7 +12,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/settings.tsx` (Accounts group), `src/app/(tabs)/index.tsx` (`walletCards` → `WalletStack`) |
-| Components | `src/components/AccountForm.tsx` (+ exported `accountFormSchema`), `src/components/AccountBalanceSheet.tsx` (currently not mounted by any screen), `src/components/accountMeta.ts`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/AccountSwatch.tsx`, `src/components/ui/CreditAccountCard.tsx` |
+| Components | `src/components/AccountForm.tsx` (+ exported `accountFormSchema`), `src/components/accountMeta.ts`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/AccountSwatch.tsx`, `src/components/ui/CreditAccountCard.tsx` |
 | Theme | `accountCardShades`, `accountCardColor`, `accountShades`, `onCard` in `src/theme/colors.ts` |
 | Service | `src/services/AccountService.ts`; balance effects in `src/services/ExpenseService.ts` (`balanceEffectFor`), `src/services/CommitmentService.ts`, `src/services/CreditBillService.ts`, `src/services/PayrollService.ts`; "available" via `src/services/CashFlowService.ts` |
 | Repository | `src/repositories/drizzle/accountRepository.ts` (`AccountRepository`, `ACCOUNT_TYPES`, `ACCOUNT_DELETE_BLOCKED_MESSAGE` in `src/repositories/types.ts`) |
@@ -40,7 +40,6 @@
 - `src/repositories/drizzle/__tests__/accountRepository.test.ts` — CRUD for all types, user scoping, `sumBalances` with credit negated, FK-blocked delete, `setBalance` as restatement.
 - `src/services/__tests__/accountService.test.ts` — not-signed-in, name/type/balance validation, delegation, `setBalance` rules.
 - `src/components/__tests__/accountFormSchema.test.ts` — form schema (≤2 decimals, five types, statement/due day range).
-- `src/components/__tests__/accountBalanceSheet.test.tsx` — sheet prefill, sen parsing, "owed" wording, error handling, keyboard inset.
 - `src/db/__tests__/seedAccounts.test.ts` — first-run seed; later boots leave balances/expenses untouched.
 - `src/theme/__tests__/tokens.test.ts` — `accountCardColor` wrapping/fallback, `accountShades`, `onCard` contrast.
 

@@ -10,7 +10,7 @@
  *    idempotency (double-mark blocked); unknown account/slot/category guards
  *  - un-pay: full reversal incl. balance; completed → active reopen;
  *    un-pay-then-re-pay gets a fresh expense (no duplication)
- *  - cancel terminal; C1 archive vs hard delete + unarchive
+ *  - C1 archive vs hard delete + unarchive
  *  - upcoming: paid/cancelled/archived excluded, overdue included
  *  - user isolation (A10)
  */
@@ -84,6 +84,11 @@ async function balanceOf(fixture: Fixture, account: Account): Promise<number> {
   return row.balanceSen;
 }
 
+/** Put a commitment in the legacy 'cancelled' state (no UI/service path sets it any more). */
+async function markCancelled(fixture: Fixture, commitmentId: number): Promise<void> {
+  await fixture.repo.transaction((tx) => tx.updateStatus(fixture.user.id, commitmentId, 'cancelled'));
+}
+
 async function createFixed(fixture: Fixture, over: Partial<CommitmentInput> = {}): Promise<Commitment> {
   return fixture.service.create(fixedInput(over));
 }
@@ -94,7 +99,6 @@ describe('CommitmentService user resolution', () => {
     await expect(fixture.service.create(fixedInput())).rejects.toThrow('not signed in');
     await expect(fixture.service.markPaid(1, '2026-09-01')).rejects.toThrow('not signed in');
     await expect(fixture.service.unPay(1)).rejects.toThrow('not signed in');
-    await expect(fixture.service.cancel(1)).rejects.toThrow('not signed in');
     await expect(fixture.service.delete(1)).rejects.toThrow('not signed in');
     await expect(fixture.service.unarchive(1)).rejects.toThrow('not signed in');
     await expect(fixture.service.byId(1)).rejects.toThrow('not signed in');
@@ -279,7 +283,7 @@ describe('CommitmentService.markPaid — D3 transaction', () => {
   it('blocks marking a cancelled commitment', async () => {
     const fixture = await makeFixture();
     const commitment = await createFixed(fixture);
-    await fixture.service.cancel(commitment.id);
+    await markCancelled(fixture, commitment.id);
     await expect(fixture.service.markPaid(commitment.id, '2026-09-01', fixture.cash.id)).rejects.toThrow(
       'commitment is cancelled',
     );
@@ -376,35 +380,6 @@ describe('CommitmentService.unPay — full reversal (E7 counterpart)', () => {
   it('rejects an unknown payment id', async () => {
     const fixture = await makeFixture();
     await expect(fixture.service.unPay(9999)).rejects.toThrow('payment not found');
-  });
-});
-
-describe('CommitmentService.cancel — terminal', () => {
-  it('cancels while keeping paid history (payment + linked expense stay)', async () => {
-    const fixture = await makeFixture();
-    const commitment = await createFixed(fixture);
-    await fixture.service.markPaid(commitment.id, '2026-09-01', fixture.cash.id);
-
-    await fixture.service.cancel(commitment.id);
-
-    expect((await fixture.service.byId(commitment.id))?.status).toBe('cancelled');
-    expect(fixture.test.db.select().from(commitmentPayments).all()).toHaveLength(1);
-    expect(fixture.test.db.select().from(expensesTable).all()).toHaveLength(1);
-    // The paid record is still visible on the detail view.
-    expect(await fixture.service.paymentsForCommitment(commitment.id)).toHaveLength(1);
-  });
-
-  it('is terminal: a cancelled commitment stays cancelled (no re-activation path)', async () => {
-    const fixture = await makeFixture();
-    const commitment = await createFixed(fixture);
-    await fixture.service.cancel(commitment.id);
-    await fixture.service.cancel(commitment.id); // idempotent
-    expect((await fixture.service.byId(commitment.id))?.status).toBe('cancelled');
-  });
-
-  it('rejects a missing commitment (user-scoped)', async () => {
-    const fixture = await makeFixture();
-    await expect(fixture.service.cancel(9999)).rejects.toThrow('commitment not found');
   });
 });
 
@@ -528,7 +503,7 @@ describe('CommitmentService.upcoming — due before window end (COM-5)', () => {
     const active = await createFixed(fixture);
     const cancelled = await createFixed(fixture, { name: 'Cancelled loan', totalSen: 50000, paymentSen: 50000 });
     const archived = await createFixed(fixture, { name: 'Archived bill', totalSen: 80000, paymentSen: 40000 });
-    await fixture.service.cancel(cancelled.id);
+    await markCancelled(fixture, cancelled.id);
     await fixture.service.markPaid(archived.id, '2026-09-01', fixture.cash.id);
     await fixture.service.delete(archived.id); // → archived
 
@@ -557,7 +532,6 @@ describe('CommitmentService user isolation (A10)', () => {
     expect(await service2.allPaidPayments()).toHaveLength(0);
     await expect(service2.markPaid(commitment.id, '2026-10-01')).rejects.toThrow('commitment not found');
     await expect(service2.unPay(payment.id)).rejects.toThrow('payment not found');
-    await expect(service2.cancel(commitment.id)).rejects.toThrow('commitment not found');
     await expect(service2.delete(commitment.id)).rejects.toThrow('commitment not found');
     await expect(service2.upcoming('2026-12-01')).resolves.toEqual({ totalSen: 0, items: [] });
 
@@ -643,7 +617,7 @@ describe('CommitmentService.update (plan 016 follow-up — edit)', () => {
   it('rejects edits to cancelled and archived commitments', async () => {
     const fixture = await makeFixture();
     const commitment = await createFixed(fixture);
-    await fixture.service.cancel(commitment.id);
+    await markCancelled(fixture, commitment.id);
     await expect(fixture.service.update(commitment.id, fixedInput())).rejects.toThrow(
       "Cancelled commitments can't be edited",
     );

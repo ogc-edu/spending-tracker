@@ -10,10 +10,6 @@
  *   - decrements credit account owed (-amountSen)
  *   - decrements source account balance (-amountSen)
  *   - no expense is created
- * - undoPayment(paymentId): atomic transaction:
- *   - restores credit account owed (+amountSen)
- *   - restores source account balance (+amountSen)
- *   - deletes payment row
  */
 import type { Account, CreditBillPayment } from '@/db/schema';
 import {
@@ -215,24 +211,6 @@ export class CreditBillService {
       tx.adjustBalance(userId, fromAccount.id, -input.amountSen);
 
       return payment;
-    });
-  }
-
-  async undoPayment(paymentId: string): Promise<void> {
-    const userId = await this.requireUserId();
-    return this.creditBills.transaction((tx) => {
-      const payment = tx.getPaymentById(userId, paymentId);
-      if (!payment) throw new Error('payment not found');
-
-      const creditAccountId = Number(payment.accountId);
-      const fromAccountId = Number(payment.fromAccountId);
-
-      // Reverse balances: credit account owed goes back up (+amountSen), source account balance restored (+amountSen)
-      tx.adjustBalance(userId, creditAccountId, +payment.amountSen);
-      tx.adjustBalance(userId, fromAccountId, +payment.amountSen);
-
-      // Delete payment row
-      tx.deletePayment(userId, paymentId);
     });
   }
 }

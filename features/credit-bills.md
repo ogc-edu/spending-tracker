@@ -24,7 +24,7 @@
 |---|---|
 | Screens | `src/app/(tabs)/commitments.tsx` (Due tab: `buildCreditBillItems`, `formatCycleText`, `handleOpenPay`), `src/app/(tabs)/index.tsx` (Home account cards call `listBillsForAccount`) |
 | Components | `src/components/PaySheet.tsx`, `src/components/ui/CreditAccountCard.tsx`, `src/components/AccountForm.tsx` (cycle fields), `src/components/ExpenseForm.tsx` (split block and "Lands in the X – Y bills" footnote) |
-| Service | `src/services/CreditBillService.ts` (`listBillsForAccount`, `getBillsDueBefore`, `payBill`, `undoPayment`), `src/services/CashFlowService.ts` (merges bills into upcoming totals) |
+| Service | `src/services/CreditBillService.ts` (`listBillsForAccount`, `getBillsDueBefore`, `payBill`), `src/services/CashFlowService.ts` (merges bills into upcoming totals) |
 | Engine | `src/engine/creditBills.ts` (`deriveCreditBills`, `billCycleForDate`, `billCloseDate`, `billStartDate`, `billDueDate`, `splitInstallment`, `monthShift`) |
 | Repository | `src/repositories/types.ts` (`CreditBillRepository`, `CreditBillTx`), `src/repositories/drizzle/creditBillRepository.ts`; expenses and instalments come through `ExpenseRepository` |
 | Tables | `credit_bill_payments`, `accounts` (`statement_day`, `due_day`, `opening_owed_sen`, `balance_sen`), `expenses`, `expense_installments` |
@@ -57,7 +57,7 @@
   - **Refuses to overpay:** throws if `amount > bill.outstandingSen`. PaySheet also disables Pay in that case.
   - Inserts the payment row, then applies `adjustBalance(credit, −amount)` and `adjustBalance(source, −amount)`.
   - **Writes no expense.** Spending was already counted when the purchase was recorded.
-- **`undoPayment`** reverses both balances and deletes the row. It exists in the service, but **no screen calls it**.
+- **No undo:** a bill payment cannot be reversed from the app (the unused `undoPayment` was removed). `CreditBillTx.getPaymentById` / `deletePayment` remain in the repository for a future undo.
 - **`getBillsDueBefore(ref, end)`** returns bills that are `unpaid` **or `open`**, with `outstanding > 0` and `dueDate ≤ end`, sorted by due date.
   - `CashFlowService` sorts those into this month (`dueDate ≤ month end`) and next month.
   - Bill rows get a synthetic **negative** `commitmentId` and `kind: 'credit_bill'`.

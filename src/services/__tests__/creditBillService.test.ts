@@ -165,17 +165,6 @@ describe('CreditBillService integration tests', () => {
     const expenseList = await expenses.query(userId);
     expect(expenseList).toHaveLength(1);
     expect(expenseList[0]?.amountSen).toBe(5000);
-
-    // Undo payment
-    await service.undoPayment(payment.id);
-
-    // Balances are restored
-    expect((await accounts.byId(userId, spl.id))?.balanceSen).toBe(5000);
-    expect((await accounts.byId(userId, bank.id))?.balanceSen).toBe(100000);
-
-    // Bill is unpaid again
-    const billsAfterUndo = await service.listBillsForAccount(spl.id, '2026-09-26');
-    expect(billsAfterUndo.find((b) => b.month === 9)?.status).toBe('unpaid');
   });
 
   it('getBillsDueBefore returns unpaid closed bills due on or before endDate', async () => {

@@ -17,7 +17,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/settings.tsx` (Categories group), `src/app/expenses/new.tsx` (passes `onCreateCategory` / `onDeleteCategory`) |
-| Components | `src/components/CategoryAddSheet.tsx`, `src/components/ExpenseForm.tsx` (chips, long-press delete), `src/components/CategoryFilter.tsx`, `src/components/ui/CategoryTile.tsx`, `src/components/categoryMeta.ts` (`categoryColor`, `CATEGORY_ICON_CHOICES`) |
+| Components | `src/components/CategoryAddSheet.tsx`, `src/components/ExpenseForm.tsx` (chips, long-press delete), `src/components/ui/CategoryTile.tsx`, `src/components/categoryMeta.ts` (`categoryColor`, `CATEGORY_ICON_CHOICES`) |
 | Theme | `categoryPalette` in `src/theme/colors.ts` |
 | Service | `src/services/CategoryService.ts` |
 | Repository | `src/repositories/drizzle/categoryRepository.ts`; commitment tx helpers `getCategoryByName` / `insertCategory` in `src/repositories/drizzle/commitmentRepository.ts` |

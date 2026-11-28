@@ -15,7 +15,7 @@
 | Layer | Files |
 |---|---|
 | Screens | `src/app/(tabs)/expenses.tsx`, `src/app/expenses/new.tsx`, `src/app/expenses/[id]/index.tsx`, `src/app/expenses/[id]/edit.tsx`, `src/app/expenses/_layout.tsx`, `src/app/(tabs)/_layout.tsx` (tab-bar `onActionPress` → `/expenses/new`) |
-| Components | `src/components/ExpenseForm.tsx`, `src/components/ExpenseList.tsx`, `src/components/ui/ExpenseRow.tsx`, `src/components/FilterBar.tsx`, `src/components/ui/FilterPill.tsx`, `src/components/CategoryFilter.tsx` (**unused**: nothing imports it), `src/components/ui/TabBar.tsx` |
+| Components | `src/components/ExpenseForm.tsx`, `src/components/ExpenseList.tsx`, `src/components/ui/ExpenseRow.tsx`, `src/components/FilterBar.tsx`, `src/components/ui/FilterPill.tsx`, `src/components/ui/TabBar.tsx` |
 | State | `src/store/uiStore.ts` (`expenseFilter`, `lastUsedCategoryId`, `lastUsedAccountId`) |
 | Service | `src/services/ExpenseService.ts` (`expenseInputSchema`, `expenseFilterSchema`, `balanceEffectFor`) |
 | Engine | `src/engine/paymentCommitment.ts` (`resolvePaymentCommitment`, `STATEMENT_CUTOFF_DAY = 21`), `src/engine/creditBills.ts` (`splitInstallment`, `billCycleForDate`) |

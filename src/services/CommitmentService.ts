@@ -4,7 +4,7 @@
  * the pure engine, mark payments paid (D3: paid record + linked Debt/
  * Repayment expense + balance adjustment + remaining decrement in ONE
  * transaction, idempotent), un-pay (E7's counterpart — full reversal in one
- * transaction), cancel (terminal), and delete per C1 (archive when the
+ * transaction), and delete per C1 (archive when the
  * commitment has paid payments, hard delete only when it has none).
  *
  * User-scoping comes from the injected auth handle (A10). Validation is
@@ -309,19 +309,6 @@ export class CommitmentService {
         if (after && after.status === 'completed' && after.remainingSen > 0) {
           tx.updateStatus(userId, commitment.id, 'active');
         }
-      }
-    });
-  }
-
-  /** Cancel is TERMINAL (plan Decisions — re-create instead of re-activate); paid history is kept. */
-  async cancel(commitmentId: number): Promise<void> {
-    const userId = await this.requireUserId();
-    assertId(commitmentId);
-    return this.commitments.transaction((tx) => {
-      const commitment = tx.getById(userId, commitmentId);
-      if (!commitment) throw new Error('commitment not found');
-      if (commitment.status !== 'cancelled') {
-        tx.updateStatus(userId, commitmentId, 'cancelled');
       }
     });
   }
