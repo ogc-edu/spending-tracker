@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { Platform, useColorScheme } from 'react-native';
+import { colorScheme as nativeWindColorScheme } from 'nativewind';
 import { themes, type ThemeTokens } from './colors';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -39,10 +40,13 @@ export function ThemeProvider({
     setInternalMode(initialMode);
   }
 
-  const setMode = (newMode: ThemeMode) => {
-    setInternalMode(newMode);
-    onModeChange?.(newMode);
-  };
+  const setMode = useCallback(
+    (newMode: ThemeMode) => {
+      setInternalMode(newMode);
+      onModeChange?.(newMode);
+    },
+    [onModeChange],
+  );
 
   const scheme: ThemeScheme =
     internalMode === 'system'
@@ -52,6 +56,20 @@ export function ThemeProvider({
       : internalMode === 'light'
         ? 'light'
         : 'dark';
+
+  // On native, pass `'system'` when mode is `'system'` so NativeWind calls
+  // `Appearance.setColorScheme('unspecified')` and restores OS theme tracking
+  // after an explicit `'dark'` or `'light'` override. On web, pass the resolved
+  // scheme so `.dark` on `<html>` stays in sync with `scheme`.
+  const nativeWindTarget: ThemeMode = Platform.OS === 'web' ? scheme : internalMode;
+
+  useEffect(() => {
+    try {
+      nativeWindColorScheme?.set?.(nativeWindTarget);
+    } catch {
+      // Guarded for test/SSR environments where NativeWind's runtime is unavailable.
+    }
+  }, [nativeWindTarget]);
 
   const colors = themes[scheme];
 

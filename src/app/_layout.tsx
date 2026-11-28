@@ -1,6 +1,6 @@
 import '../../global.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LogBox } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -29,10 +29,6 @@ SplashScreen.setOptions({
   duration: 350,
   fade: true,
 });
-
-// TEMP (QA sweep only): dev-build LogBox strips block bottom taps while
-// offline (dev-tools websocket failures). REVERT BEFORE COMMIT.
-LogBox.ignoreAllLogs();
 
 type DbState = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready' };
 
@@ -107,6 +103,7 @@ function RootStack() {
 }
 
 function RootContent() {
+  const { scheme } = useTheme();
   const [dbState, setDbState] = useState<DbState>({ status: 'loading' });
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
@@ -159,12 +156,14 @@ function RootContent() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <ToastProvider>
-          <RootStack />
-        </ToastProvider>
-      </AuthProvider>
-      <PortalHost />
+      <View className={scheme === 'dark' ? 'dark flex-1 bg-background' : 'flex-1 bg-background'}>
+        <AuthProvider>
+          <ToastProvider>
+            <RootStack />
+          </ToastProvider>
+        </AuthProvider>
+        <PortalHost />
+      </View>
     </SafeAreaProvider>
   );
 }

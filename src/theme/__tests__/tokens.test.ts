@@ -78,7 +78,7 @@ describe('theme tokens', () => {
     expect(porcelain.card).toBe('#FFFFFF');
   });
 
-  it('exports dual theme tokens matching design.jsonc', () => {
+  it('exports dual theme tokens matching Obsidian & Electric Mint / Swiss Porcelain & Deep Emerald', () => {
     const tokenKeys = [
       'bg',
       'tabbar',
@@ -100,6 +100,8 @@ describe('theme tokens', () => {
       'emphasis',
       'link',
       'selectedBg',
+      'daySelectedBg',
+      'onDaySelected',
       'switchOff',
       'segmentTrack',
       'segmentThumb',
@@ -116,10 +118,14 @@ describe('theme tokens', () => {
       expect(themes.light[k]).toBeDefined();
     }
 
-    expect(themes.dark.bg).toBe('#000000');
-    expect(themes.dark.accent).toBe('#F5B83D');
-    expect(themes.light.bg).toBe('#F2F2F2');
-    expect(themes.light.accent).toBe('#111111');
+    expect(themes.dark.bg).toBe('#090B10');
+    expect(themes.dark.surface).toBe('#121620');
+    expect(themes.dark.accent).toBe('#10B981');
+    expect(themes.dark.danger).toBe('#FB7185');
+    expect(themes.light.bg).toBe('#F8FAFC');
+    expect(themes.light.surface).toBe('#FFFFFF');
+    expect(themes.light.accent).toBe('#047857');
+    expect(themes.light.danger).toBe('#BE123C');
   });
 
   it('exports accountCards and onCard palettes', () => {
@@ -178,8 +184,8 @@ describe('theme tokens', () => {
   });
 
   it('exports font families and typography class presets', () => {
-    expect(fontFamilies.mono).toContain('SpaceMono');
-    expect(fontFamilies.sans).toContain('Inter');
+    expect(fontFamilies.mono).toContain('Geist_500Medium');
+    expect(fontFamilies.sans).toContain('Geist_400Regular');
     expect(typographyClasses.heroNumber).toContain('tabular-nums');
     expect(typographyClasses.heroNumber).toContain('font-mono');
     expect(tabularNumsVariant).toEqual(['tabular-nums']);
@@ -193,9 +199,16 @@ describe('Wave 1A — Dark theme contrast (WCAG AA ≥ 4.5:1)', () => {
     [themes.dark.text, themes.dark.surface],
     [themes.dark.textSecondary, themes.dark.bg],
     [themes.dark.textSecondary, themes.dark.surface],
+    [themes.dark.textTertiary, themes.dark.bg],
+    [themes.dark.textTertiary, themes.dark.surface],
     [themes.dark.accent, themes.dark.bg],
+    [themes.dark.accent, themes.dark.surface],
     [themes.dark.onAccent, themes.dark.accent],
+    [themes.dark.emphasis, themes.dark.bg],
+    [themes.dark.emphasis, themes.dark.surface],
+    [themes.dark.link, themes.dark.bg],
     [themes.dark.danger, themes.dark.bg],
+    [themes.dark.danger, themes.dark.surface],
   ])('%s on %s ≥ 4.5:1', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
@@ -209,7 +222,13 @@ describe('Wave 1A — Light theme contrast (WCAG AA ≥ 4.5:1)', () => {
     [themes.light.textSecondary, themes.light.bg],
     [themes.light.textSecondary, themes.light.surface],
     [themes.light.textTertiary, themes.light.bg],
+    [themes.light.textTertiary, themes.light.surface],
+    [themes.light.accent, themes.light.bg],
+    [themes.light.accent, themes.light.surface],
     [themes.light.onAccent, themes.light.accent],
+    [themes.light.emphasis, themes.light.bg],
+    [themes.light.emphasis, themes.light.surface],
+    [themes.light.danger, themes.light.bg],
     [themes.light.danger, themes.light.surface],
   ])('%s on %s ≥ 4.5:1', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);

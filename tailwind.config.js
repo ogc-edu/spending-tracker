@@ -14,12 +14,17 @@ module.exports = {
         border: {
           DEFAULT: 'hsl(var(--border))',
           subtle: 'hsl(var(--border-subtle))',
+          strong: 'hsl(var(--border-strong))',
         },
         'border-subtle': 'hsl(var(--border-subtle))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
+        surface: {
+          DEFAULT: 'hsl(var(--surface))',
+          foreground: 'hsl(var(--card-foreground))',
+        },
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
@@ -57,8 +62,11 @@ module.exports = {
         hairline: hairlineWidth(),
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['SpaceMono', 'Courier New', 'monospace'],
+        sans: ['Geist_400Regular', 'system-ui', 'sans-serif'],
+        'sans-medium': ['Geist_500Medium', 'system-ui', 'sans-serif'],
+        'sans-semibold': ['Geist_600SemiBold', 'system-ui', 'sans-serif'],
+        'sans-bold': ['Geist_700Bold', 'system-ui', 'sans-serif'],
+        mono: ['Geist_500Medium', 'Courier New', 'monospace'],
       },
     },
   },

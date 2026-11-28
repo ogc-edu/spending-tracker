@@ -156,8 +156,8 @@ export const tabularNumsVariant: FontVariant[] = ['tabular-nums'];
  * Font families mapped to Tailwind and React Native configuration.
  */
 export const fontFamilies = {
-  mono: ['SpaceMono', 'Courier New', 'monospace'],
-  sans: ['Inter', 'system-ui', 'sans-serif'],
+  mono: [geistWeights.medium, 'Courier New', 'monospace'],
+  sans: [geistWeights.regular, 'system-ui', 'sans-serif'],
   geist: geistWeights,
 } as const;
 
