@@ -34,15 +34,16 @@
 - `verify()` re-derives using the iteration count stored in the hash string, compares in constant time, and returns `false` (never throws) for malformed input. Iterations can be raised later without breaking old hashes.
 - Argon2/WASM does not run on Hermes — do not switch back to a WASM KDF.
 - **Fast-path / legacy behavior in `Pbkdf2Hasher` (surprising, read before touching):**
-  - `hash('1234')` (with no test overrides) returns a hard-coded constant hash with a fixed salt, to avoid a ~1.5 s block when seeding the default user. This applies to *any* user who picks `1234`.
-  - `verify('1234', h)` returns `true` if `h` is that constant **or any `$argon2id$…` string**. Other legacy argon2 hashes fail to verify.
-  - `seedDefaultUserIfEmpty` rewrites the default user's hash to PBKDF2 if it still starts with `$argon2id$`.
+  - `hash('1234')` (with no test overrides) returns `PRECOMPUTED_1234_HASH`, a hard-coded constant with a fixed salt (0x01..0x10, 10k iterations), to avoid a ~1.5 s block when seeding the default user. It is the **genuine** PBKDF2 hash of `1234` (asserted by recomputing it in the test). This applies to *any* user who picks `1234`.
+  - `verify(pw, h)` short-circuits **only** when `h` is exactly that constant: it returns `pw === '1234'` without re-deriving. This is safe because a full verify would give the same answer. Never widen it to other stored strings.
+  - Legacy `$argon2id$…` hashes get **no** shortcut — `verify()` returns `false` for every password (an earlier version accepted `1234` against any argon2 hash; removed as a login wildcard). A non-default user with a legacy hash therefore gets the generic `"wrong email or password"` and must re-register (or the dev DB's `users` table is cleared), matching the "legacy hashes are not portable" stance in the hasher header.
+  - `seedDefaultUserIfEmpty` rewrites the **default** user's hash to `hash('1234')` at boot if it still starts with `$argon2id$`. It goes through `hash()`, not `verify()`, so it does not depend on any verify shortcut.
 - Default user seed is idempotent: it only inserts when `users` is empty (and the default email is absent).
 - The root layout keeps the splash/loading screen up until auth status is known and (if signed in) the stored theme mode is applied — see [settings-appearance](./settings-appearance.md).
 
 ## Tests
-- `src/auth/__tests__/auth.test.ts` — `AuthService` register/login/logout, email normalization, duplicate email, stale session, two-user isolation, default-user seed idempotency, legacy argon2 → PBKDF2 migration, NOCASE lookup at the DB level. Uses `FakeHasher` + `InMemorySessionStore`.
-- `src/auth/__tests__/pbkdf2Hasher.test.ts` — round-trip, wrong password, PBKDF2-SHA256 known vector (c=1), format segments, random salt, stored-iteration verify, malformed/legacy → false, the `1234` argon2/fast-path behavior.
+- `src/auth/__tests__/auth.test.ts` — `AuthService` register/login/logout, email normalization, duplicate email, stale session, two-user isolation, default-user seed idempotency, legacy argon2 → PBKDF2 migration (also end-to-end with the real `Pbkdf2Hasher`: default user logs in with `1234`, another legacy user is refused), NOCASE lookup at the DB level. Uses `FakeHasher` + `InMemorySessionStore`.
+- `src/auth/__tests__/pbkdf2Hasher.test.ts` — round-trip, wrong password, PBKDF2-SHA256 known vector (c=1), format segments, random salt, stored-iteration verify, malformed/legacy → false, `1234` rejected against arbitrary argon2 hashes, the precomputed constant recomputed and checked, `1234` accepted / wrong passwords rejected against the constant.
 
 ## Changing it
 - Start in `AuthService.ts`; the provider is a thin React wrapper. Inject `FakeHasher` in tests — the real hasher is far too slow for Jest at production iterations.

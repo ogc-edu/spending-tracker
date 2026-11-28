@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from '@jest/globals';
 import { FakeHasher } from '../passwordHasher';
+import { Pbkdf2Hasher, PRECOMPUTED_1234_HASH } from '../pbkdf2Hasher';
 import { InMemorySessionStore } from '../sessionStore';
 import { DrizzleUserRepository } from '@/repositories/drizzle/userRepository';
 import { AuthService } from '@/services/AuthService';
@@ -206,6 +207,32 @@ describe('seed default user', () => {
     const user = await repo.byEmail(DEFAULT_USER_EMAIL);
     expect(user?.passwordHash).toBe('fake$1234');
     expect(user?.passwordHash.startsWith('$argon2id$')).toBe(false);
+  });
+
+  it('with the real hasher: legacy default user is rewritten at boot; other legacy users are locked out', async () => {
+    const test = createMigratedTestDb();
+    const hasher = new Pbkdf2Hasher();
+    const repo = new DrizzleUserRepository(test.db as unknown as never);
+    await repo.create({
+      email: DEFAULT_USER_EMAIL,
+      passwordHash: '$argon2id$v=19$m=65536,t=2,p=1$old$hash',
+    });
+    await repo.create({
+      email: 'legacy@example.com',
+      passwordHash: '$argon2id$v=19$m=65536,t=2,p=1$other$hash',
+    });
+    // The rewrite goes through hash(), not verify() — it needs no wildcard.
+    expect(await seedDefaultUserIfEmpty(test.db as unknown as never, hasher)).toBe(1);
+    expect((await repo.byEmail(DEFAULT_USER_EMAIL))?.passwordHash).toBe(PRECOMPUTED_1234_HASH);
+
+    const service = new AuthService(repo, hasher, new InMemorySessionStore());
+    expect((await service.login(DEFAULT_USER_EMAIL, DEFAULT_USER_PASSWORD)).email).toBe(
+      DEFAULT_USER_EMAIL,
+    );
+    // A non-default legacy argon2 user cannot be verified on Hermes: generic login failure.
+    await expect(service.login('legacy@example.com', '1234')).rejects.toThrow(
+      'wrong email or password',
+    );
   });
 });
 

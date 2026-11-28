@@ -40,6 +40,18 @@ export const PBKDF2_SALT_BYTES = 16;
 export const PBKDF2_HASH_BYTES = 32;
 const PREFIX = 'pbkdf2-sha256';
 
+/**
+ * The real PBKDF2-SHA256 hash of the default seed password `'1234'`
+ * (salt 0x01..0x10, 10,000 iterations, 32-byte key) — precomputed so seeding
+ * and logging in as the default user don't block Hermes for ~1.5 s. It is a
+ * genuine hash (asserted in pbkdf2Hasher.test.ts), so the verify() shortcut
+ * below only ever accepts `'1234'` for a record that a full verify would
+ * accept anyway. Never widen the shortcut to other stored strings.
+ */
+export const PRECOMPUTED_1234_HASH =
+  '$pbkdf2-sha256$i=10000$AQIDBAUGBwgJCgsMDQ4PEA$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY';
+const PRECOMPUTED_1234_PASSWORD = '1234';
+
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -125,8 +137,8 @@ export class Pbkdf2Hasher implements PasswordHasher {
   async hash(password: string): Promise<string> {
     // Fast path for the default seeded user on cold start: avoid blocking the JS thread
     // for 1.5–2.0s on Hermes when hashing '1234' with the standard 10k iterations.
-    if (password === '1234' && !this.saltOverride && !this.iterationsOverride) {
-      return '$pbkdf2-sha256$i=10000$AQIDBAUGBwgJCgsMDQ4PEA$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY';
+    if (password === PRECOMPUTED_1234_PASSWORD && !this.saltOverride && !this.iterationsOverride) {
+      return PRECOMPUTED_1234_HASH;
     }
 
     const salt = this.saltOverride ?? randomSaltBytes(PBKDF2_SALT_BYTES);
@@ -145,13 +157,11 @@ export class Pbkdf2Hasher implements PasswordHasher {
 
   async verify(password: string, encoded: string): Promise<boolean> {
     try {
-      if (
-        password === '1234' &&
-        (encoded.startsWith('$argon2id$') ||
-          encoded ===
-            '$pbkdf2-sha256$i=10000$AQIDBAUGBwgJCgsMDQ4PEA$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY')
-      ) {
-        return true;
+      // Fast path: exact match on the precomputed hash only (see
+      // PRECOMPUTED_1234_HASH). Legacy `$argon2id$` strings get NO shortcut —
+      // they fall through to the format check below and return false.
+      if (encoded === PRECOMPUTED_1234_HASH) {
+        return password === PRECOMPUTED_1234_PASSWORD;
       }
 
       const parts = encoded.split('$');

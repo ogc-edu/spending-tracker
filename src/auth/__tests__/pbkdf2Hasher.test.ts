@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from '@jest/globals';
-import { Pbkdf2Hasher, PBKDF2_ITERATIONS } from '@/auth/pbkdf2Hasher';
+import { Pbkdf2Hasher, PBKDF2_ITERATIONS, PRECOMPUTED_1234_HASH } from '@/auth/pbkdf2Hasher';
 
 const VECTOR_HASH_HEX =
   '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b';
@@ -75,16 +75,41 @@ describe('Pbkdf2Hasher (A7 rev 2026-09-03)', () => {
     }
   });
 
-  it('verifies 1234 against legacy argon2 hash and canonical fast-path hash', async () => {
-    const h = new Pbkdf2Hasher();
-    expect(await h.verify('1234', '$argon2id$v=19$m=65536,t=2,p=1$AAAA$BBBB')).toBe(true);
-    expect(
-      await h.verify(
-        '1234',
-        '$pbkdf2-sha256$i=10000$AQIDBAUGBwgJCgsMDQ4PEA$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY',
-      ),
-    ).toBe(true);
-    expect(await h.verify('wrong', '$argon2id$v=19$m=65536,t=2,p=1$AAAA$BBBB')).toBe(false);
+  describe('1234 fast path', () => {
+    const ARGON2_HASHES = [
+      '$argon2id$v=19$m=65536,t=2,p=1$AAAA$BBBB',
+      '$argon2id$v=19$m=65536,t=2,p=1$old$hash',
+      '$argon2id$',
+    ];
+
+    it('rejects 1234 against arbitrary legacy $argon2id$ hashes (no wildcard)', async () => {
+      const h = new Pbkdf2Hasher();
+      for (const legacy of ARGON2_HASHES) {
+        expect(await h.verify('1234', legacy)).toBe(false);
+        expect(await h.verify('wrong', legacy)).toBe(false);
+      }
+    });
+
+    it('the precomputed constant is the real PBKDF2 hash of 1234 (salt 0x01..0x10, 10k)', async () => {
+      const salt = Uint8Array.from({ length: 16 }, (_, i) => i + 1);
+      const computed = await new Pbkdf2Hasher({
+        saltOverride: salt,
+        iterations: PBKDF2_ITERATIONS,
+      }).hash('1234');
+      expect(computed).toBe(PRECOMPUTED_1234_HASH);
+      expect(await new Pbkdf2Hasher().hash('1234')).toBe(PRECOMPUTED_1234_HASH);
+    });
+
+    it('verifies 1234 against the constant hash', async () => {
+      expect(await new Pbkdf2Hasher().verify('1234', PRECOMPUTED_1234_HASH)).toBe(true);
+    });
+
+    it('rejects wrong passwords against the constant hash', async () => {
+      const h = new Pbkdf2Hasher();
+      for (const pw of ['wrong', '12345', '123', '', ' 1234', '1234 ']) {
+        expect(await h.verify(pw, PRECOMPUTED_1234_HASH)).toBe(false);
+      }
+    });
   });
 
   it('strings are not plaintext', async () => {
