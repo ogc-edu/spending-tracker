@@ -1,0 +1,51 @@
+# Accounts & wallets
+
+> **Status:** Active · **Plans:** [004](../docs/plans/004-categories-accounts.md), [020](../docs/plans/020-scope-reset-credit-bills.md) (credit/pay-later billing cycle), [021](../docs/plans/021-new-ui.md) (Wallet stack UI), [022](../docs/plans/022-paycheck-allocation.md) (payslip credits)
+
+## What it does
+- Each user has accounts of five types: `cash` ("Wallet"), `bank`, `ewallet`, `credit_card`, `paylater`.
+- Home shows an Apple-Wallet-style stack of cards, one per account, with "Available" (sum of balances, credit owed subtracted). Tapping a card expands it: liquid accounts list their last 3 expenses; credit accounts show the latest unpaid closed bill + due date and the open bill (or "Set billing cycle").
+- Settings → Accounts lists accounts with balance ("Balance" / "Owed"), lets you add an account and edit/delete one via an inline `AccountForm`.
+- Credit and pay-later accounts carry a statement day and due day (defaults: credit card 25 / 15, pay later 20 / 31).
+
+## Where it lives
+| Layer | Files |
+|---|---|
+| Screens | `src/app/(tabs)/settings.tsx` (Accounts group), `src/app/(tabs)/index.tsx` (`walletCards` → `WalletStack`) |
+| Components | `src/components/AccountForm.tsx` (+ exported `accountFormSchema`), `src/components/AccountBalanceSheet.tsx` (currently not mounted by any screen), `src/components/accountMeta.ts`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/AccountSwatch.tsx`, `src/components/ui/CreditAccountCard.tsx` |
+| Theme | `accountCardShades`, `accountCardColor`, `accountShades`, `onCard` in `src/theme/colors.ts` |
+| Service | `src/services/AccountService.ts`; balance effects in `src/services/ExpenseService.ts` (`balanceEffectFor`), `src/services/CommitmentService.ts`, `src/services/CreditBillService.ts`, `src/services/PayrollService.ts`; "available" via `src/services/CashFlowService.ts` |
+| Repository | `src/repositories/drizzle/accountRepository.ts` (`AccountRepository`, `ACCOUNT_TYPES`, `ACCOUNT_DELETE_BLOCKED_MESSAGE` in `src/repositories/types.ts`) |
+| Seed | `src/db/seedAccounts.ts` |
+| Tables | `accounts` |
+
+## Data model
+`accounts`: `id`, `user_id` (FK users), `name`, `type` (TEXT, one of the five), `balance_sen` (int sen), `statement_day` / `due_day` (1..31, NULL for non-credit), `opening_owed_sen` (int sen, owed at creation), `created_at` / `updated_at` (epoch ms).
+- For `credit_card` / `paylater`, `balance_sen` is the **amount owed** (positive).
+- Available = `SUM(CASE WHEN type IN ('credit_card','paylater') THEN -balance_sen ELSE balance_sen END)` — one SQL query in `sumBalances()`.
+
+## Rules & invariants
+- Balance deltas are applied as `balance_sen = balance_sen + delta` inside the owning service's transaction:
+  - **Expense** create/update/delete (`balanceEffectFor`): liquid account `-amount`, credit account `+amount` (more owed); reversed on delete/re-target. See [expenses](./expenses.md).
+  - **Commitment mark-paid** with an account: same effect as an expense; reversed on un-pay. See [commitments](./commitments.md).
+  - **Credit bill payment**: credit account `-amount` (less owed) **and** source account `-amount`; reversed on undo. See [credit-bills](./credit-bills.md).
+  - **Payslip received**: credits each target account `+amount`; credit/pay-later accounts are refused as targets. See [paycheck-allocation](./paycheck-allocation.md).
+- `setBalance` is a **restatement**, not a transaction: no expense is written, history is untouched.
+- Delete is blocked with `"This account has expenses and can't be deleted"` when any expense references it. There is no cascade from `accounts` except: `payroll_allocations.account_id` ON DELETE CASCADE, and `payroll_plans.leftover_account_id` / `goal_account_id` ON DELETE SET NULL. `credit_bill_payments.account_id` / `from_account_id` have plain FKs and are not pre-checked, so deleting a credit account with bill payments fails on the raw FK error.
+- Card colors: each type has a hue family; `accountShades()` gives the n-th account of a type (by ascending id) shade n, so adding an account never recolors existing ones. Every shade must keep white text ≥ 6:1 and 0.8-opacity text ≥ 4.5:1 (asserted in tests).
+- `seedDefaultAccounts` runs on **every boot** but only for users with **zero** accounts: it creates Savings (bank, RM 3,221), Investment (bank, RM 1,600), Food (cash, RM 800) plus two "Expense" rows (RM 600 Bills, RM 200 Other) linked to Savings without adjusting balances (the seed balance is already net). Never let it rewrite balances of live accounts.
+- All repository methods are `user_id`-scoped.
+
+## Tests
+- `src/repositories/drizzle/__tests__/accountRepository.test.ts` — CRUD for all types, user scoping, `sumBalances` with credit negated, FK-blocked delete, `setBalance` as restatement.
+- `src/services/__tests__/accountService.test.ts` — not-signed-in, name/type/balance validation, delegation, `setBalance` rules.
+- `src/components/__tests__/accountFormSchema.test.ts` — form schema (≤2 decimals, five types, statement/due day range).
+- `src/components/__tests__/accountBalanceSheet.test.tsx` — sheet prefill, sen parsing, "owed" wording, error handling, keyboard inset.
+- `src/db/__tests__/seedAccounts.test.ts` — first-run seed; later boots leave balances/expenses untouched.
+- `src/theme/__tests__/tokens.test.ts` — `accountCardColor` wrapping/fallback, `accountShades`, `onCard` contrast.
+
+## Changing it
+- **Gotcha:** `settings.tsx` writes accounts through `services.repos.accounts.*` directly, bypassing `AccountService` (so its validation does not run), and falls back to `userId = 1` if no user. When editing, it only persists the balance (`setBalance`) and, for credit types, the billing cycle — **name and type edits in the form are silently dropped**. `AccountService.create` also ignores `statementDay` / `dueDay` / `openingOwedSen`. Fix by routing through the service and adding an `update`.
+- Home builds card labels (kind line, "Owed"/"Balance") inline in `src/app/(tabs)/index.tsx`; Settings has its own copy of the kind-line logic — keep them in sync.
+- New account type: add to `ACCOUNT_TYPES`, `accountMeta.ts`, `accountCardShades` (contrast tests), every `type === 'credit_card' || type === 'paylater'` check, and the `sumBalances` CASE.
+- Related: [home-dashboard](./home-dashboard.md), [credit-bills](./credit-bills.md), [paycheck-allocation](./paycheck-allocation.md), [settings-appearance](./settings-appearance.md).

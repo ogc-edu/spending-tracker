@@ -32,6 +32,12 @@ Tests only match `**/__tests__/**/*.test.ts(x)`. `@/*` maps to `src/*` in both t
 `src/theme/__tests__/tokens.test.ts` asserts `moneyFontVariant === ['tabular-nums']`, which pins the
 suite to the ios preset — a preset change breaks it deliberately.
 
+## Features
+
+`features/` has one doc per user-facing feature (what it does, where each piece lives, the rules a
+change must keep). **Read the relevant `features/<name>.md` before changing a feature, and update it
+in the same commit.** Index: `features/README.md`.
+
 ## Architecture
 
 Strict four-layer separation (full design in `docs/ARCHITECTURE.md`; the docs, not the chat, are the
@@ -101,7 +107,7 @@ Non-negotiable invariants — breaking one breaks tests and the migration story:
 - Auth is a **local gate, not production auth**: PBKDF2-SHA256 via `@noble/hashes`, 10,000 iterations
   (Hermes is ~100× slower than V8; Argon2/WASM does not run on Hermes). Session = user id in
   SecureStore, validated against `users` at boot. BYOK AI keys live in SecureStore under
-  `key:{provider}:{userId}`, never SQLite/Zustand; active provider + model are non-secret rows in `settings`.
+  `key_{provider}_{userId}` (expo-secure-store rejects `:`), never SQLite/Zustand; active provider + model are non-secret rows in `settings`.
 
 ### Theme
 

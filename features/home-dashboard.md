@@ -1,0 +1,56 @@
+# Home dashboard
+
+> **Status:** Active · **Plans:** [010](../docs/plans/010-dashboard.md), [017](../docs/plans/017-ui-ux-refresh.md), [018](../docs/plans/018-ui-ux-flows.md), [019](../docs/plans/019-ask-about-money.md), [020](../docs/plans/020-scope-reset-credit-bills.md), [021](../docs/plans/021-new-ui.md), [022](../docs/plans/022-paycheck-allocation.md)
+
+## What it does
+- **Title block:** a date caption ("Saturday, 28 November") and the month name as the title. Two icon buttons on the right: **Ask AI** (opens `AskAiSheet`) and **Settings** (pushes `/settings`).
+- **SummaryStrip:** "Spent this month" (`spentSen` plus the count of this month's expenses) and "Due by {last day} {Mon}" (`upcomingSen` plus "N to pay").
+- **WalletStack:** one card per account, headed "Accounts", with the **available** total (`availableSen`).
+  - Liquid accounts (bank, cash, e-wallet) show their balance and the last 3 expenses.
+  - Credit-card and pay-later accounts show "Owed", the oldest closed unpaid bill with its due date, and the open bill. If the billing cycle is missing, they show "Set billing cycle".
+- **"Payslip received"** button: pushes `/paycheck?receive=1` (see [paycheck-allocation](./paycheck-allocation.md)).
+- **Due list:** the first 5 `upcomingItems` (unpaid commitment slots and credit bills due before next month, overdue included). "See all" goes to the Due tab. Tapping a commitment row opens `/commitments/{id}`. Tapping a credit-bill row opens the Due tab.
+- **Empty state:** with no accounts, "No accounts yet" and a CTA to Settings replace the strip, wallets and due list.
+- Data reloads on focus (`useFocusEffect`) and on pull-to-refresh. `now` is recomputed on every load, so month rollover needs no restart.
+- **Navigation shell:** `(tabs)/_layout.tsx` redirects signed-out users to `/login` and renders the custom `TabBar`. The tabs are Home, Expenses, Due (`commitments`), Analytics, plus a center "Add expense" action that pushes `/expenses/new`. Settings is a hidden route (`href: null`), reached from the Home gear.
+
+## Where it lives
+| Layer | Files |
+|---|---|
+| Screens | `src/app/(tabs)/index.tsx`, `src/app/(tabs)/_layout.tsx` |
+| Components | `src/components/ui/ScreenTitleBlock.tsx`, `src/components/ui/SummaryStrip.tsx`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/DueRow.tsx`, `src/components/ui/IconButton.tsx`, `src/components/ui/TabBar.tsx`, `src/components/ui/EmptyState.tsx`, `src/components/dashboard/AskAiSheet.tsx` |
+| Service | `src/services/CashFlowService.ts` (snapshot); also `AccountService`, `CategoryService`, `CreditBillService` (per-card bills), `AiConfigService` + `toAskSnapshot` (Ask AI) |
+| Engine | `src/engine/totals.ts` (`monthlyTotals`, `expenseTotalsByCategory`), `src/engine/commitments.ts` (`upcomingCommitments`), `src/engine/analytics.ts` (`topCategories`), `src/engine/creditBills.ts` (via `CreditBillService`) |
+| Repository | `src/repositories/drizzle/accountRepository.ts` (`sumBalances`, `list`), `expenseRepository.ts` (`listForMonth`, `query`), `commitmentRepository.ts` (`list`, `paidPayments`), `creditBillRepository.ts` |
+| Tables | `accounts`, `expenses`, `commitments`, `commitment_payments`, `categories` (+ credit-bill tables via `CreditBillService`) |
+
+## Data model
+`CashFlowService.snapshot(now)` returns a `CashFlowSnapshot`. All money is integer sen.
+- `month {month, year}`: the device-local month of `now`.
+- `availableSen`: `SUM(balance_sen)` over the user's accounts, with `credit_card` and `paylater` balances negated (they store the amount *owed*).
+- `spentSen`: the sum of expenses dated in the month. Paid commitment payments count because they create expense rows.
+- `upcomingSen` / `upcomingItems`: unpaid commitment slots due before `nextMonthStartDate`, overdue included, plus unpaid credit bills due on or before month end. Sorted by due date ascending. Credit-bill items have `kind: 'credit_bill'` and a synthetic negative `commitmentId`.
+- `nextMonthSen` / `nextMonthItems`: the same for the next calendar month. Only the Ask AI payload uses these.
+- `categorySummary`: category totals for the month, sorted descending. Only Ask AI uses it now; Home no longer renders it.
+- `accountCount`: 0 drives the empty state.
+
+## Rules & invariants
+- The screen does no financial math. Every number comes from the snapshot and is formatted with `formatSen`. The only exception is the expense count, which is `listForMonth(...).length`.
+- **No budgets, safety buffer, safe-to-spend or daily allowance** (plan 020). Tests assert that these terms are absent from the snapshot and the UI.
+- "Due by end of month" = unpaid slots before next month start, **overdue included**. Marking a slot paid moves its amount from due to spent exactly once.
+- Credit-bill rows in `upcomingItems` use `commitmentId = -(accountId*1e6 + year*100 + month)`. Never treat a negative id as a real commitment.
+- `CashFlowService` throws when signed out. The screen still falls back to `userId ?? 1` for its direct repo reads.
+- No caching: each focus re-queries SQLite, which is the source of truth.
+
+## Tests
+- `src/engine/__tests__/cashflow.integration.test.ts`: `CashFlowService.snapshot` against migrated in-memory SQLite. Covers hand-computed spent/due/available, overdue included and next month excluded, the paid partition, next-month items, an empty DB, per-user scoping, signed-out rejection, credit bills, and the absence of plan-020 terms.
+- `src/engine/__tests__/totals.test.ts`: month totals and per-category totals (leap day, month edges).
+- `src/components/dashboard/__tests__/dashboardAi.test.tsx`: the Home layout (ScreenTitleBlock, SummaryStrip, WalletStack; the old bento, category summary and FAB are gone) and the Ask AI flow.
+- `src/components/ui/__tests__/primitives.test.tsx`: UI primitives such as SummaryStrip and WalletStack.
+
+## Changing it
+- To add a new figure, put it on `CashFlowSnapshot`, compute it in the service with engine functions, and pin it in `cashflow.integration.test.ts`. Do not compute it in the screen.
+- If the snapshot shape changes, update `src/services/toAskSnapshot.ts` and the `ask` schema in `src/ai/schema.ts` if the AI should see the new field (see [ai-assistant](./ai-assistant.md)).
+- Gotcha: the screen bypasses services for per-account recent expenses (`repos.expenses.query`) and the monthly expense count (`repos.expenses.listForMonth`). That is acceptable under the repo-interface rule but could move into a service.
+- Gotcha: the wallet-card labels (account kind, ordinal statement/due days) are built inline in the screen with local `MONTH_NAMES` arrays.
+- Related: [accounts-wallets](./accounts-wallets.md), [commitments](./commitments.md), [credit-bills](./credit-bills.md), [expenses](./expenses.md), [paycheck-allocation](./paycheck-allocation.md), [ai-assistant](./ai-assistant.md), [settings-appearance](./settings-appearance.md).
