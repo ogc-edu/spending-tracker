@@ -89,11 +89,13 @@ Non-negotiable invariants — breaking one breaks tests and the migration story:
 - **No budgets, safety buffer, safe-to-spend or daily allowance** — removed in plan 020
   (`docs/plans/020-scope-reset-credit-bills.md`). Home shows *spent this month* and *due by end of
   month* (unpaid commitment slots before next month start, overdue included).
-- **Payroll-in** (`PayrollService`, `payroll_allocations`) — UI hidden since plan 020; service,
-  table and tests are kept so it can return. It is a standing split of pay across
-  accounts, applied by one button. It *credits balances only* — the app models expenses, not income,
-  so a deposit writes no expense row and the engine is untouched. Credit cards are refused as targets
-  (their balance is money owed). The deposit and its last-run stamp are one transaction.
+- **Paycheck allocation** (plan 022: `PayrollService`, `payroll_plans`, `payroll_allocations`,
+  engine `src/engine/paycheck.ts`, screens `src/app/paycheck/`) — named plans splitting a payslip
+  across wallets by fixed RM or % of net pay (basis points, floored), with a leftover wallet and an
+  optional savings goal; one plan is active and "Payslip received" applies it. It *credits balances
+  only* — the app models expenses, not income, so no expense row is written. Credit/pay-later accounts
+  are refused as targets. Over-allocated plans/payslips are refused; credits + plan stamp are one
+  transaction.
 - Every financial table is `user_id`-scoped; categories are global. Credit-card `balance_sen` is
   amount *owed* and subtracts from "available".
 - Auth is a **local gate, not production auth**: PBKDF2-SHA256 via `@noble/hashes`, 10,000 iterations

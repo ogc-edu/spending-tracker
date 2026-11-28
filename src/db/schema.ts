@@ -227,13 +227,54 @@ export const creditBillPayments = sqliteTable(
 );
 
 /**
- * Payroll allocations (payroll-in): the standing split of the user's pay
- * across their accounts — "RM1,500 to Savings, RM500 to Spending". Pressing
- * "Payroll in" credits every account here by its amount in one transaction.
+ * Paycheck plans (plan 022): named ways of splitting a payslip across
+ * accounts — "Build emergency fund", later something else. Exactly one plan is
+ * active at a time; "Payslip received" applies the active plan.
  *
- * This is CONFIGURATION, not history: one row per account (unique), and the
- * cascade means deleting an account simply drops its slice of the split
- * instead of blocking the delete the way an expense reference does.
+ * net_pay_sen is the usual take-home, prefilled (and editable) when a payslip
+ * is applied; percentage lines are a share of the net pay actually entered.
+ * leftover_account_id catches whatever the lines leave over (NULL = leave it
+ * unallocated). goal_* is an optional savings target held in one account.
+ */
+export const payrollPlans = sqliteTable(
+  'payroll_plans',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    netPaySen: integer('net_pay_sen').notNull().default(0),
+    leftoverAccountId: integer('leftover_account_id').references(() => accounts.id, {
+      onDelete: 'set null',
+    }),
+    goalAccountId: integer('goal_account_id').references(() => accounts.id, {
+      onDelete: 'set null',
+    }),
+    /** Target balance for the goal account; NULL = no goal. */
+    goalSen: integer('goal_sen'),
+    /** 1 = the plan "Payslip received" applies. At most one per user (service-enforced). */
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(false),
+    /** Epoch ms of the last payslip applied with this plan; NULL = never. */
+    lastRunAt: integer('last_run_at'),
+    /** Net pay of that last payslip. */
+    lastNetPaySen: integer('last_net_pay_sen'),
+    createdAt: integer('created_at')
+      .notNull()
+      .$defaultFn(() => Date.now()),
+    updatedAt: integer('updated_at')
+      .notNull()
+      .$defaultFn(() => Date.now()),
+  },
+  (t) => [index('payroll_plans_user_id_idx').on(t.userId)],
+);
+
+/**
+ * Payroll allocations: the lines of a paycheck plan — "30% to Emergency
+ * savings", "RM800 to Food". One line per account per plan.
+ *
+ * This is CONFIGURATION, not history. The cascades mean deleting an account
+ * drops its line, and deleting a plan drops all of its lines.
  */
 export const payrollAllocations = sqliteTable(
   'payroll_allocations',
@@ -242,11 +283,20 @@ export const payrollAllocations = sqliteTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
+    planId: integer('plan_id')
+      .notNull()
+      .references(() => payrollPlans.id, { onDelete: 'cascade' }),
     accountId: integer('account_id')
       .notNull()
       .references(() => accounts.id, { onDelete: 'cascade' }),
-    /** Credited to the account on each payroll-in run. Always > 0. */
-    amountSen: integer('amount_sen').notNull(),
+    /** 'fixed' (amount_sen) | 'percent' (percent_bp of net pay). */
+    kind: text('kind').notNull().default('fixed'),
+    /** Fixed lines: credited each payslip, > 0. Percent lines: 0. */
+    amountSen: integer('amount_sen').notNull().default(0),
+    /** Percent lines: basis points of net pay (3000 = 30%), 1..10000. Fixed lines: NULL. */
+    percentBp: integer('percent_bp'),
+    /** Ordering within the plan. */
+    position: integer('position').notNull().default(0),
     createdAt: integer('created_at')
       .notNull()
       .$defaultFn(() => Date.now()),
@@ -255,8 +305,7 @@ export const payrollAllocations = sqliteTable(
       .$defaultFn(() => Date.now()),
   },
   (t) => [
-    // One allocation per account: editing an account's slice replaces its row.
-    unique('payroll_allocations_user_account_unique').on(t.userId, t.accountId),
+    unique('payroll_allocations_plan_account_unique').on(t.planId, t.accountId),
     index('payroll_allocations_user_id_idx').on(t.userId),
   ],
 );
@@ -274,7 +323,7 @@ export const settings = sqliteTable('settings', {
   aiActiveProvider: text('ai_active_provider'),
   aiModelGemini: text('ai_model_gemini'),
   aiModelDeepseek: text('ai_model_deepseek'),
-  /** Epoch ms of the last payroll-in run; NULL = never run. */
+  /** Legacy (pre-plan 022) payroll-in stamp; superseded by payroll_plans.last_run_at. */
   payrollLastRunAt: integer('payroll_last_run_at'),
   /** 'system' | 'light' | 'dark' appearance theme preference. */
   themeMode: text('theme_mode').notNull().default('dark'),
@@ -301,5 +350,7 @@ export type CreditBillPayment = typeof creditBillPayments.$inferSelect;
 export type NewCreditBillPayment = typeof creditBillPayments.$inferInsert;
 export type Settings = typeof settings.$inferSelect;
 export type NewSettings = typeof settings.$inferInsert;
+export type PayrollPlan = typeof payrollPlans.$inferSelect;
+export type NewPayrollPlan = typeof payrollPlans.$inferInsert;
 export type PayrollAllocation = typeof payrollAllocations.$inferSelect;
 export type NewPayrollAllocation = typeof payrollAllocations.$inferInsert;

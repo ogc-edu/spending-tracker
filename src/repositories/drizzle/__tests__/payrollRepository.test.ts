@@ -1,15 +1,16 @@
 /**
- * Drizzle PayrollRepository against the better-sqlite3 harness. Covers: the
- * one-row-per-account upsert, user scoping, the FK cascade that drops an
- * allocation when its account is deleted, and the deposit transaction —
- * every allocated account credited, the run stamped, and a rollback (no
- * partial credit) when a statement inside it fails.
+ * Drizzle PayrollRepository against the better-sqlite3 harness. Covers: a plan
+ * and its lines saved as one unit, line replacement on update, exactly one
+ * active plan, the FK cascades (account → line, plan → lines), user scoping,
+ * and the payslip transaction — every account credited, the plan stamped, and
+ * a full rollback (no partial credit) when anything inside it fails.
  */
 import { describe, expect, it } from '@jest/globals';
-import { accounts as accountsTable, payrollAllocations, settings, users } from '@/db/schema';
+import { payrollAllocations, users } from '@/db/schema';
 import { createMigratedTestDb, type TestDb } from '@/db/testing';
 import { DrizzleAccountRepository } from '@/repositories/drizzle/accountRepository';
 import { DrizzlePayrollRepository } from '@/repositories/drizzle/payrollRepository';
+import type { PayrollPlanInput } from '@/repositories/types';
 import type { Account } from '@/db/schema';
 
 interface Fixture {
@@ -40,126 +41,141 @@ function fixture(): Fixture {
 const account = (f: Fixture, userId: number, name: string, balanceSen: number): Promise<Account> =>
   f.accounts.create({ userId, name, type: 'bank', initialBalanceSen: balanceSen });
 
-describe('PayrollRepository — the split', () => {
-  it('stores one row per account and replaces the amount on re-set', async () => {
+const planInput = (over: Partial<PayrollPlanInput> = {}): PayrollPlanInput => ({
+  name: 'Plan',
+  netPaySen: 300_000,
+  leftoverAccountId: null,
+  goalAccountId: null,
+  goalSen: null,
+  ...over,
+});
+
+describe('PayrollRepository — plans', () => {
+  it('creates a plan with its lines, the first one active', async () => {
     const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 0);
+    const food = await account(f, f.userId, 'Food', 0);
+    const ef = await account(f, f.userId, 'Emergency', 0);
+    const first = await f.payroll.createPlan(f.userId, planInput({ name: 'A' }), [
+      { accountId: ef.id, kind: 'percent', percentBp: 3000 },
+      { accountId: food.id, kind: 'fixed', amountSen: 80_000 },
+    ]);
+    const second = await f.payroll.createPlan(f.userId, planInput({ name: 'B' }), []);
 
-    await f.payroll.upsert(f.userId, savings.id, 150_000);
-    await f.payroll.upsert(f.userId, savings.id, 180_000); // changed their mind
-
-    const list = await f.payroll.list(f.userId);
-    expect(list).toHaveLength(1);
-    expect(list[0]?.amountSen).toBe(180_000);
+    expect(first.isActive).toBe(true);
+    expect(second.isActive).toBe(false);
+    const lines = await f.payroll.lines(f.userId, first.id);
+    expect(lines.map((l) => [l.accountId, l.kind, l.amountSen, l.percentBp, l.position])).toEqual([
+      [ef.id, 'percent', 0, 3000, 0],
+      [food.id, 'fixed', 80_000, null, 1],
+    ]);
   });
 
-  it('keeps each user\'s split separate', async () => {
+  it('replaces lines on update', async () => {
     const f = fixture();
-    const mine = await account(f, f.userId, 'Savings', 0);
-    const theirs = await account(f, f.otherUserId, 'Their savings', 0);
-    await f.payroll.upsert(f.userId, mine.id, 100_000);
-    await f.payroll.upsert(f.otherUserId, theirs.id, 999_000);
-
-    expect(await f.payroll.list(f.userId)).toHaveLength(1);
-    expect((await f.payroll.list(f.userId))[0]?.amountSen).toBe(100_000);
+    const food = await account(f, f.userId, 'Food', 0);
+    const cash = await account(f, f.userId, 'Cash', 0);
+    const plan = await f.payroll.createPlan(f.userId, planInput(), [
+      { accountId: food.id, kind: 'fixed', amountSen: 80_000 },
+    ]);
+    const updated = await f.payroll.updatePlan(f.userId, plan.id, planInput({ name: 'Renamed' }), [
+      { accountId: cash.id, kind: 'fixed', amountSen: 10_000 },
+    ]);
+    expect(updated.name).toBe('Renamed');
+    const lines = await f.payroll.lines(f.userId, plan.id);
+    expect(lines.map((l) => l.accountId)).toEqual([cash.id]);
   });
 
-  it('removes a slice, and deleting the account cascades its slice away', async () => {
+  it('keeps exactly one plan active', async () => {
     const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 0);
-    const spending = await account(f, f.userId, 'Spending', 0);
-    await f.payroll.upsert(f.userId, savings.id, 150_000);
-    await f.payroll.upsert(f.userId, spending.id, 50_000);
+    const a = await f.payroll.createPlan(f.userId, planInput({ name: 'A' }), []);
+    const b = await f.payroll.createPlan(f.userId, planInput({ name: 'B' }), []);
+    await f.payroll.setActive(f.userId, b.id);
+    const plans = await f.payroll.listPlans(f.userId);
+    expect(plans.find((p) => p.id === a.id)?.isActive).toBe(false);
+    expect(plans.find((p) => p.id === b.id)?.isActive).toBe(true);
+  });
 
-    await f.payroll.remove(f.userId, spending.id);
-    expect(await f.payroll.list(f.userId)).toHaveLength(1);
+  it('cannot update or activate another user\'s plan', async () => {
+    const f = fixture();
+    const theirs = await f.payroll.createPlan(f.otherUserId, planInput({ name: 'Theirs' }), []);
+    await expect(f.payroll.updatePlan(f.userId, theirs.id, planInput(), [])).rejects.toThrow('Plan not found');
+    await expect(f.payroll.setActive(f.userId, theirs.id)).rejects.toThrow('Plan not found');
+    expect(await f.payroll.listPlans(f.userId)).toEqual([]);
+  });
 
-    // The account goes → so does its allocation (config, not history).
-    await f.accounts.delete(f.userId, savings.id);
-    expect(await f.payroll.list(f.userId)).toHaveLength(0);
+  it('drops a line when its account is deleted, and all lines with the plan', async () => {
+    const f = fixture();
+    const food = await account(f, f.userId, 'Food', 0);
+    const cash = await account(f, f.userId, 'Cash', 0);
+    const plan = await f.payroll.createPlan(f.userId, planInput({ leftoverAccountId: cash.id }), [
+      { accountId: food.id, kind: 'fixed', amountSen: 1_000 },
+      { accountId: cash.id, kind: 'fixed', amountSen: 1_000 },
+    ]);
+    await f.accounts.delete(f.userId, cash.id);
+    expect((await f.payroll.lines(f.userId, plan.id)).map((l) => l.accountId)).toEqual([food.id]);
+    expect((await f.payroll.planById(f.userId, plan.id))?.leftoverAccountId).toBeNull();
+
+    await f.payroll.deletePlan(f.userId, plan.id);
+    expect(f.test.db.select().from(payrollAllocations).all()).toEqual([]);
   });
 });
 
-describe('PayrollRepository.deposit', () => {
-  it('credits every allocated account and stamps the run, in one transaction', async () => {
+describe('PayrollRepository — applying a payslip', () => {
+  it('credits every account and stamps the plan', async () => {
     const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 20_000);
-    const spending = await account(f, f.userId, 'Spending', 5_000);
-    const untouched = await account(f, f.userId, 'Emergency', 70_000);
-    await f.payroll.upsert(f.userId, savings.id, 150_000);
-    await f.payroll.upsert(f.userId, spending.id, 50_000);
+    const food = await account(f, f.userId, 'Food', 5_000);
+    const cash = await account(f, f.userId, 'Cash', 0);
+    const plan = await f.payroll.createPlan(f.userId, planInput(), []);
 
-    const runAt = 1_760_000_000_000;
-    const updated = await f.payroll.deposit(f.userId, runAt);
-
-    expect(updated.map((a) => a.id).sort()).toEqual([savings.id, spending.id].sort());
-    expect((await f.accounts.byId(f.userId, savings.id))?.balanceSen).toBe(170_000);
-    expect((await f.accounts.byId(f.userId, spending.id))?.balanceSen).toBe(55_000);
-    // An account with no slice is not touched.
-    expect((await f.accounts.byId(f.userId, untouched.id))?.balanceSen).toBe(70_000);
-    expect(await f.payroll.lastRunAt(f.userId)).toBe(runAt);
+    const credited = await f.payroll.applyPayslip(
+      f.userId,
+      plan.id,
+      [
+        { accountId: food.id, amountSen: 80_000 },
+        { accountId: cash.id, amountSen: 20_000 },
+      ],
+      100_000,
+      42,
+    );
+    expect(credited.map((a) => [a.name, a.balanceSen]).sort()).toEqual([
+      ['Cash', 20_000],
+      ['Food', 85_000],
+    ]);
+    const stamped = await f.payroll.planById(f.userId, plan.id);
+    expect(stamped?.lastRunAt).toBe(42);
+    expect(stamped?.lastNetPaySen).toBe(100_000);
   });
 
-  it('adds again on a second run (a deposit, not a set-to)', async () => {
+  it('rolls back every credit when an account is missing', async () => {
     const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 0);
-    await f.payroll.upsert(f.userId, savings.id, 150_000);
+    const food = await account(f, f.userId, 'Food', 5_000);
+    const theirs = await account(f, f.otherUserId, 'Theirs', 0);
+    const plan = await f.payroll.createPlan(f.userId, planInput(), []);
 
-    await f.payroll.deposit(f.userId, 1);
-    await f.payroll.deposit(f.userId, 2);
-    expect((await f.accounts.byId(f.userId, savings.id))?.balanceSen).toBe(300_000);
-    expect(await f.payroll.lastRunAt(f.userId)).toBe(2);
+    await expect(
+      f.payroll.applyPayslip(
+        f.userId,
+        plan.id,
+        [
+          { accountId: food.id, amountSen: 80_000 },
+          { accountId: theirs.id, amountSen: 20_000 }, // not this user's
+        ],
+        100_000,
+        1,
+      ),
+    ).rejects.toThrow('Account not found');
+
+    expect((await f.accounts.byId(f.userId, food.id))?.balanceSen).toBe(5_000);
+    expect((await f.accounts.byId(f.otherUserId, theirs.id))?.balanceSen).toBe(0);
+    expect((await f.payroll.planById(f.userId, plan.id))?.lastRunAt).toBeNull();
   });
 
-  it('creates the settings row when the user has none', async () => {
+  it('rolls back the credits when the plan stamp fails', async () => {
     const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 0);
-    await f.payroll.upsert(f.userId, savings.id, 1_000);
-    expect(await f.payroll.lastRunAt(f.userId)).toBeNull();
-
-    await f.payroll.deposit(f.userId, 42);
-    const row = f.test.db.select().from(settings).all()[0];
-    expect(row?.payrollLastRunAt).toBe(42);
-    expect(row?.aiActiveProvider).toBeNull();
-  });
-
-  it('throws — and writes nothing — when there is no split to apply', async () => {
-    const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 20_000);
-
-    await expect(f.payroll.deposit(f.userId, 1)).rejects.toThrow('no payroll allocations');
-    expect((await f.accounts.byId(f.userId, savings.id))?.balanceSen).toBe(20_000);
-    expect(await f.payroll.lastRunAt(f.userId)).toBeNull();
-  });
-
-  it('rolls back every credit when a statement inside the transaction fails', async () => {
-    const f = fixture();
-    const savings = await account(f, f.userId, 'Savings', 20_000);
-    const spending = await account(f, f.userId, 'Spending', 5_000);
-    await f.payroll.upsert(f.userId, savings.id, 150_000);
-    await f.payroll.upsert(f.userId, spending.id, 50_000);
-
-    // Break the last statement of the transaction (the run stamp).
-    f.test.sqlite.exec('DROP TABLE settings');
-    await expect(f.payroll.deposit(f.userId, 1)).rejects.toThrow();
-
-    // No half-applied payroll: both balances are untouched.
-    expect((await f.accounts.byId(f.userId, savings.id))?.balanceSen).toBe(20_000);
-    expect((await f.accounts.byId(f.userId, spending.id))?.balanceSen).toBe(5_000);
-  });
-
-  it('never credits another user\'s account with the same id', async () => {
-    const f = fixture();
-    const mine = await account(f, f.userId, 'Savings', 0);
-    // Their row exists but belongs to the other user.
-    f.test.db
-      .insert(payrollAllocations)
-      .values({ userId: f.otherUserId, accountId: mine.id, amountSen: 999_000 })
-      .run();
-    await f.payroll.upsert(f.userId, mine.id, 100_000);
-
-    await f.payroll.deposit(f.userId, 1);
-    const rows = f.test.db.select().from(accountsTable).all() as Account[];
-    expect(rows.find((a) => a.id === mine.id)?.balanceSen).toBe(100_000);
+    const food = await account(f, f.userId, 'Food', 5_000);
+    await expect(
+      f.payroll.applyPayslip(f.userId, 9_999, [{ accountId: food.id, amountSen: 80_000 }], 80_000, 1),
+    ).rejects.toThrow('Plan not found');
+    expect((await f.accounts.byId(f.userId, food.id))?.balanceSen).toBe(5_000);
   });
 });

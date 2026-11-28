@@ -14,6 +14,7 @@ import type {
   Expense,
   ExpenseInstallment,
   PayrollAllocation,
+  PayrollPlan,
   Settings,
   User,
 } from '@/db/schema';
@@ -374,7 +375,13 @@ export interface CommitmentTx {
   adjustBalance(userId: number, accountId: number, deltaSen: number): void;
   /** Paid-record count (C1: hard delete only when this is 0). */
   countPayments(userId: number, commitmentId: number): number;
-  /** Hard delete — call ONLY after countPayments === 0 (C1 guards upstream). */
+  /**
+   * Clear `expenses.linked_commitment_id` for every expense pointing at this
+   * commitment (SPL / CC statement bills). The expenses stay; only the link
+   * goes — required before a hard delete or the FK rejects it.
+   */
+  unlinkExpenses(userId: number, commitmentId: number): void;
+  /** Hard delete — call ONLY after countPayments === 0 (C1 guards upstream) and unlinkExpenses. */
   deleteCommitment(userId: number, commitmentId: number): void;
 }
 
@@ -417,23 +424,50 @@ export interface CommitmentRepository {
 
 /* ── Plan 010: Settings ──────────────────────────────────────────────────── */
 
+/* ── Plan 022: Paycheck plans ────────────────────────────────────────────── */
+
+/** The plan-level fields a user edits. */
+export interface PayrollPlanInput {
+  name: string;
+  netPaySen: number;
+  leftoverAccountId: number | null;
+  goalAccountId: number | null;
+  goalSen: number | null;
+}
+
+/** One line of a plan: a fixed amount, or basis points of net pay. */
+export type PayrollLineInput =
+  | { accountId: number; kind: 'fixed'; amountSen: number }
+  | { accountId: number; kind: 'percent'; percentBp: number };
+
 /**
- * The payroll split (config) plus the deposit that applies it. Amounts are
- * integer sen and always > 0 — an account with no slice simply has no row.
+ * Paycheck plans and their lines (configuration), plus applying a payslip.
+ * Saving a plan replaces its lines in the same transaction; applying a
+ * payslip credits every account and stamps the plan in one transaction.
  */
 export interface PayrollRepository {
-  list(userId: number): Promise<PayrollAllocation[]>;
-  /** Insert or replace this account's slice of the split. */
-  upsert(userId: number, accountId: number, amountSen: number): Promise<PayrollAllocation>;
-  remove(userId: number, accountId: number): Promise<void>;
-  /**
-   * Credit every allocated account and stamp the run — ONE transaction, so a
-   * partially applied payroll is unreachable. Returns the updated accounts.
-   * Throws when the user has no allocations.
-   */
-  deposit(userId: number, runAt: number): Promise<Account[]>;
-  /** Epoch ms of the last deposit, or null when it has never run. */
-  lastRunAt(userId: number): Promise<number | null>;
+  listPlans(userId: number): Promise<PayrollPlan[]>;
+  planById(userId: number, planId: number): Promise<PayrollPlan | null>;
+  lines(userId: number, planId: number): Promise<PayrollAllocation[]>;
+  /** The user's first plan becomes the active one. */
+  createPlan(userId: number, input: PayrollPlanInput, lines: readonly PayrollLineInput[]): Promise<PayrollPlan>;
+  updatePlan(
+    userId: number,
+    planId: number,
+    input: PayrollPlanInput,
+    lines: readonly PayrollLineInput[],
+  ): Promise<PayrollPlan>;
+  deletePlan(userId: number, planId: number): Promise<void>;
+  /** Make this plan the active one and every other plan inactive. */
+  setActive(userId: number, planId: number): Promise<void>;
+  /** Credit each account and stamp the plan — ONE transaction. Returns the credited accounts. */
+  applyPayslip(
+    userId: number,
+    planId: number,
+    credits: readonly { accountId: number; amountSen: number }[],
+    netPaySen: number,
+    runAt: number,
+  ): Promise<Account[]>;
 }
 
 /**

@@ -37,6 +37,7 @@ const TABLES = [
   'commitment_payments',
   'settings',
   'payroll_allocations',
+  'payroll_plans',
   '__drizzle_migrations',
 ];
 
@@ -53,7 +54,8 @@ const INDEXES = [
   'commitment_payments_user_id_idx',
   'commitment_payments_commitment_id_idx',
   'payroll_allocations_user_id_idx',
-  'payroll_allocations_user_account_unique',
+  'payroll_allocations_plan_account_unique',
+  'payroll_plans_user_id_idx',
 ];
 
 function tableNames(db: TestDb): string[] {

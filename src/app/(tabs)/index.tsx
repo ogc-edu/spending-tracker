@@ -25,6 +25,7 @@ import { daysInMonth, toLocalDateString } from '@/utils/dates';
 import { formatSen } from '@/utils/money';
 import { accountShades, geistWeights, useTheme } from '@/theme';
 
+import { Button } from '@/components/ui/Button';
 import { DueRow } from '@/components/ui/DueRow';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
@@ -465,6 +466,14 @@ export default function HomeScreen() {
                 }
                 headerTitle="Accounts"
                 testID="home-wallet-stack"
+              />
+
+              <Button
+                label="Payslip received"
+                variant="secondary"
+                icon="cash-outline"
+                onPress={() => router.push('/paycheck?receive=1' as never)}
+                testID="home-payslip-received"
               />
 
               {/* Due section */}

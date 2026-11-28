@@ -8,6 +8,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import CommitmentsLayout from '@/app/commitments/_layout';
 import ExpensesLayout from '@/app/expenses/_layout';
+import PaycheckLayout from '@/app/paycheck/_layout';
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -53,6 +54,15 @@ describe('Expenses stack', () => {
       new: 'Add expense',
       '[id]/index': 'Expense',
       '[id]/edit': 'Edit expense',
+    });
+  });
+});
+
+describe('Paycheck stack', () => {
+  it('gives every route a title', () => {
+    expect(registeredTitles(<PaycheckLayout />)).toEqual({
+      index: 'Paycheck allocation',
+      '[id]': 'Edit plan',
     });
   });
 });

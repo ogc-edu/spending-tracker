@@ -444,6 +444,18 @@ export default function SettingsScreen() {
           </View>
         </SettingsGroup>
 
+        {/* PAYCHECK SECTION (plan 022) */}
+        <SettingsGroup title="Paycheck">
+          <SettingsRow
+            label="Paycheck allocation"
+            sublabel="Split each payslip across your wallets"
+            chevron
+            isLast
+            onPress={() => router.push('/paycheck' as never)}
+            testID="settings-paycheck-row"
+          />
+        </SettingsGroup>
+
         {/* AI SECTION */}
         <View testID="ai-config-section">
           <SettingsGroup title="AI">
