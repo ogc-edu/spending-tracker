@@ -14,7 +14,9 @@
  */
 import { describe, expect, it, beforeEach, jest } from '@jest/globals';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { Alert } from 'react-native';
 import SettingsScreen from '@/app/(tabs)/settings';
+import { AccountForm } from '@/components/AccountForm';
 import { ToastProvider } from '@/components/ToastProvider';
 import { createMigratedTestDb, type TestDb } from '@/db/testing';
 import { users } from '@/db/schema';
@@ -188,5 +190,58 @@ describe('Settings screen — plan 020 scope', () => {
     expect(has(tree, 'settings-categories-add')).toBe(true);
     expect(has(tree, 'ai-config-section')).toBe(true);
     expect(has(tree, 'settings-logout')).toBe(true);
+  });
+});
+
+describe('Settings screen — account edit goes through AccountService', () => {
+  let accounts: DrizzleAccountRepository;
+
+  beforeEach(async () => {
+    mockKeys.gemini = null;
+    mockKeys.deepseek = null;
+    const test = await setup();
+    accounts = new DrizzleAccountRepository(test.db as unknown as never);
+    await accounts.create({ userId: 1, name: 'Savings', type: 'bank', initialBalanceSen: 20_000 });
+  });
+
+  async function openEdit(tree: ReactTestRenderer): Promise<ReactTestInstance> {
+    await act(async () => {
+      tree.root.findByProps({ testID: 'account-row-1' }).props.onPress();
+    });
+    return tree.root.findByType(AccountForm);
+  }
+
+  it('saves name, type, balance and billing days', async () => {
+    const tree = await renderScreen();
+    const form = await openEdit(tree);
+    await act(async () => {
+      await form.props.onSubmit({
+        name: 'Shopee PayLater',
+        type: 'paylater',
+        initialBalanceSen: 12_345,
+        openingOwedSen: 12_345,
+        statementDay: 20,
+        dueDay: 31,
+      });
+    });
+    expect(await accounts.byId(1, 1)).toMatchObject({
+      name: 'Shopee PayLater',
+      type: 'paylater',
+      balanceSen: 12_345,
+      statementDay: 20,
+      dueDay: 31,
+    });
+  });
+
+  it('shows the service validation error and leaves the account unchanged', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const tree = await renderScreen();
+    const form = await openEdit(tree);
+    await act(async () => {
+      await form.props.onSubmit({ name: '   ', type: 'bank', initialBalanceSen: 1 });
+    });
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'account name required');
+    expect(await accounts.byId(1, 1)).toMatchObject({ name: 'Savings', balanceSen: 20_000 });
+    alertSpy.mockRestore();
   });
 });

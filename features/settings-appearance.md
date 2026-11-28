@@ -6,7 +6,7 @@
 - Settings is a hidden tab route (`href: null`), opened from the Home header gear, with a back button to Home.
 - Groups, top to bottom:
   1. **Appearance**: System / Light / Dark segmented control plus a helper line.
-  2. **Accounts**: list, add, edit, delete. See [accounts-wallets](./accounts-wallets.md).
+  2. **Accounts**: list, add, edit (name, type, balance, billing days), delete — all through `AccountService`. See [accounts-wallets](./accounts-wallets.md).
   3. **Categories**: chips, "+ Add", and Edit for multi-select delete. See [categories](./categories.md).
   4. **Paycheck**: a row to `/paycheck`. See [paycheck-allocation](./paycheck-allocation.md).
   5. **AI**: Provider row (`/settings/ai`: pick the active provider, open each provider's config) and API key row (`/settings/ai/[provider]` for the active provider, Gemini when none). See [ai-assistant](./ai-assistant.md).
@@ -43,7 +43,7 @@
 ## Tests
 - `src/services/__tests__/settingsService.test.ts` — not-signed-in, invalid mode rejected, default dark → light/system, per-user scoping.
 - `src/repositories/drizzle/__tests__/settingsRepository.test.ts` — AI prefs defaults, upsert, partial patch, explicit null clears, coexists with the payroll stamp, empty patch rejected.
-- `src/app/__tests__/settingsScreen.test.tsx` — AI key status lines; safety buffer and old payroll section gone; accounts, categories, AI and logout render.
+- `src/app/__tests__/settingsScreen.test.tsx` — AI key status lines; safety buffer and old payroll section gone; accounts, categories, AI and logout render; account edit saves every field via `AccountService` and alerts validation errors.
 - `src/theme/__tests__/tokens.test.ts` — dark/light tokens, contrast for both themes and `onCard`, 44 pt touch target, spacing/typography scale, and `moneyFontVariant === ['tabular-nums']` (which pins Jest to the ios preset).
 
 ## Changing it

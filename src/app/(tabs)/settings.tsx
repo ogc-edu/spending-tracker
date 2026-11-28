@@ -57,7 +57,6 @@ export default function SettingsScreen() {
       categories: new CategoryService(repos.categories),
       settings: new SettingsService(repos.settings, authService),
       ai: new AiConfigService(repos.settings, authService),
-      repos,
     };
   }, [authService]);
 
@@ -142,34 +141,12 @@ export default function SettingsScreen() {
   const handleSaveAccount = async (input: AccountInput) => {
     setSubmitting(true);
     try {
-      const currentUser = await authService.currentUser();
-      const userId = currentUser?.id ?? 1;
-
+      // Through AccountService (validation + current-user scoping); never the repository directly.
       if (editingAccount) {
-        // Updating existing account
-        await services.repos.accounts.setBalance(
-          userId,
-          editingAccount.id,
-          input.initialBalanceSen,
-        );
-        if (input.type === 'credit_card' || input.type === 'paylater') {
-          await services.repos.accounts.updateBillingCycle(userId, editingAccount.id, {
-            statementDay: input.statementDay ?? null,
-            dueDay: input.dueDay ?? null,
-          });
-        }
+        await services.accounts.update(editingAccount.id, input);
         toast.show('Account updated');
       } else {
-        // Creating new account
-        await services.repos.accounts.create({
-          userId,
-          name: input.name,
-          type: input.type,
-          initialBalanceSen: input.initialBalanceSen,
-          statementDay: input.statementDay ?? null,
-          dueDay: input.dueDay ?? null,
-          openingOwedSen: input.openingOwedSen ?? 0,
-        });
+        await services.accounts.create(input);
         toast.show('Account created');
       }
       setEditingAccount(null);
@@ -186,9 +163,7 @@ export default function SettingsScreen() {
     if (!editingAccount) return;
     setSubmitting(true);
     try {
-      const currentUser = await authService.currentUser();
-      const userId = currentUser?.id ?? 1;
-      await services.repos.accounts.delete(userId, editingAccount.id);
+      await services.accounts.delete(editingAccount.id);
       toast.show('Account deleted');
       setEditingAccount(null);
       await loadAccounts();

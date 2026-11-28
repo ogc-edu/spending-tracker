@@ -83,6 +83,18 @@ export interface AccountRepository {
     id: number,
     cycle: { statementDay: number | null; dueDay: number | null },
   ): Promise<Account>;
+  /** Edit name, type, balance and billing cycle in one user-scoped UPDATE (opening_owed_sen untouched). */
+  update(
+    userId: number,
+    id: number,
+    patch: {
+      name: string;
+      type: AccountType;
+      balanceSen: number;
+      statementDay: number | null;
+      dueDay: number | null;
+    },
+  ): Promise<Account>;
   /** Deletes only when no expense references the account; otherwise throws with ACCOUNT_DELETE_BLOCKED_MESSAGE. */
   delete(userId: number, id: number): Promise<void>;
 }

@@ -30,6 +30,8 @@
   - **Commitment mark-paid** with an account: same effect as an expense; reversed on un-pay. See [commitments](./commitments.md).
   - **Credit bill payment**: credit account `-amount` (less owed) **and** source account `-amount`; reversed on undo. See [credit-bills](./credit-bills.md).
   - **Payslip received**: credits each target account `+amount`; credit/pay-later accounts are refused as targets. See [paycheck-allocation](./paycheck-allocation.md).
+- **Edit** (`AccountService.update` → `AccountRepository.update`) saves name, type, balance and billing days in one UPDATE. Same validation as `create` (trimmed non-empty name, known type, integer sen ≥ 0, billing days 1..31). Non-credit types always store a NULL cycle, so switching a credit account to bank/cash/e-wallet clears it. `opening_owed_sen` is never changed by an edit (past bills derive from it). The balance change is a restatement like `setBalance`.
+- `create` persists `statementDay` / `dueDay` / `openingOwedSen` for credit accounts (opening owed forced to 0 for other types).
 - `setBalance` is a **restatement**, not a transaction: no expense is written, history is untouched.
 - Delete is blocked with `"This account has expenses and can't be deleted"` when any expense references it. There is no cascade from `accounts` except: `payroll_allocations.account_id` ON DELETE CASCADE, and `payroll_plans.leftover_account_id` / `goal_account_id` ON DELETE SET NULL. `credit_bill_payments.account_id` / `from_account_id` have plain FKs and are not pre-checked, so deleting a credit account with bill payments fails on the raw FK error.
 - Card colors: each type has a hue family; `accountShades()` gives the n-th account of a type (by ascending id) shade n, so adding an account never recolors existing ones. Every shade must keep white text ≥ 6:1 and 0.8-opacity text ≥ 4.5:1 (asserted in tests).
@@ -38,13 +40,14 @@
 
 ## Tests
 - `src/repositories/drizzle/__tests__/accountRepository.test.ts` — CRUD for all types, user scoping, `sumBalances` with credit negated, FK-blocked delete, `setBalance` as restatement.
-- `src/services/__tests__/accountService.test.ts` — not-signed-in, name/type/balance validation, delegation, `setBalance` rules.
+- `src/services/__tests__/accountService.test.ts` — not-signed-in, name/type/balance validation, delegation, `setBalance` rules, `update` (all fields, cycle cleared on non-credit type, billing-day validation, user scoping), `create` persisting the cycle.
+- `src/app/__tests__/settingsScreen.test.tsx` — editing an account saves name/type/balance/billing days via the service; a validation error is alerted and nothing changes.
 - `src/components/__tests__/accountFormSchema.test.ts` — form schema (≤2 decimals, five types, statement/due day range).
 - `src/db/__tests__/seedAccounts.test.ts` — first-run seed; later boots leave balances/expenses untouched.
 - `src/theme/__tests__/tokens.test.ts` — `accountCardColor` wrapping/fallback, `accountShades`, `onCard` contrast.
 
 ## Changing it
-- **Gotcha:** `settings.tsx` writes accounts through `services.repos.accounts.*` directly, bypassing `AccountService` (so its validation does not run), and falls back to `userId = 1` if no user. When editing, it only persists the balance (`setBalance`) and, for credit types, the billing cycle — **name and type edits in the form are silently dropped**. `AccountService.create` also ignores `statementDay` / `dueDay` / `openingOwedSen`. Fix by routing through the service and adding an `update`.
+- `settings.tsx` writes accounts only through `AccountService` (`create` / `update` / `delete`); validation errors surface in an `Alert` ("Error" / "Cannot delete"). Never call the repository from the screen.
 - Home builds card labels (kind line, "Owed"/"Balance") inline in `src/app/(tabs)/index.tsx`; Settings has its own copy of the kind-line logic — keep them in sync.
 - New account type: add to `ACCOUNT_TYPES`, `accountMeta.ts`, `accountCardShades` (contrast tests), every `type === 'credit_card' || type === 'paylater'` check, and the `sumBalances` CASE.
 - Related: [home-dashboard](./home-dashboard.md), [credit-bills](./credit-bills.md), [paycheck-allocation](./paycheck-allocation.md), [settings-appearance](./settings-appearance.md).

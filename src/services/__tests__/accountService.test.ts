@@ -136,3 +136,88 @@ describe('AccountService.setBalance', () => {
     expect((await owner.service.list())[0]?.balanceSen).toBe(10_000);
   });
 });
+
+describe('AccountService.update', () => {
+  it('saves name, type, balance and billing days in one go', async () => {
+    const { service, repo, user } = makeService();
+    const a = await service.create({ name: 'Wallet', type: 'cash', initialBalanceSen: 10_000 });
+    const updated = await service.update(a.id, {
+      name: '  Maybank CC ',
+      type: 'credit_card',
+      initialBalanceSen: 2_500,
+      statementDay: 25,
+      dueDay: 15,
+    });
+    expect(updated).toMatchObject({
+      name: 'Maybank CC',
+      type: 'credit_card',
+      balanceSen: 2_500,
+      statementDay: 25,
+      dueDay: 15,
+      openingOwedSen: 0,
+    });
+    expect(await repo.byId(user.id, a.id)).toMatchObject({ name: 'Maybank CC', type: 'credit_card' });
+  });
+
+  it('clears the billing cycle when switching to a non-credit type', async () => {
+    const { service } = makeService();
+    const a = await service.create({
+      name: 'SPL',
+      type: 'paylater',
+      initialBalanceSen: 0,
+      statementDay: 20,
+      dueDay: 31,
+    });
+    const updated = await service.update(a.id, {
+      name: 'SPL',
+      type: 'ewallet',
+      initialBalanceSen: 0,
+      statementDay: 20,
+      dueDay: 31,
+    });
+    expect(updated.statementDay).toBeNull();
+    expect(updated.dueDay).toBeNull();
+  });
+
+  it('validates like create and rejects bad billing days', async () => {
+    const { service } = makeService();
+    const a = await service.create({ name: 'Card', type: 'credit_card', initialBalanceSen: 0 });
+    await expect(service.update(a.id, { name: ' ', type: 'cash', initialBalanceSen: 0 })).rejects.toThrow(
+      'account name required',
+    );
+    await expect(
+      service.update(a.id, { name: 'X', type: 'nope' as never, initialBalanceSen: 0 }),
+    ).rejects.toThrow('invalid account type');
+    await expect(service.update(a.id, { name: 'X', type: 'cash', initialBalanceSen: -1 })).rejects.toThrow(
+      'invalid initial balance',
+    );
+    await expect(
+      service.update(a.id, { name: 'X', type: 'credit_card', initialBalanceSen: 0, statementDay: 32 }),
+    ).rejects.toThrow('billing day must be between 1 and 31');
+  });
+
+  it("refuses another user's account and rejects when signed out", async () => {
+    const { service, test } = makeService();
+    test.db.insert(users).values({ email: 'other@example.com', passwordHash: 'h' }).run();
+    const otherRepo = new DrizzleAccountRepository(test.db as unknown as never);
+    const other = await otherRepo.create({ userId: 2, name: 'Theirs', type: 'cash', initialBalanceSen: 1 });
+    await expect(service.update(other.id, { name: 'Mine', type: 'cash', initialBalanceSen: 1 })).rejects.toThrow(
+      'Account not found',
+    );
+    const { service: out } = makeService({ signedIn: false });
+    await expect(out.update(1, { name: 'X', type: 'cash', initialBalanceSen: 0 })).rejects.toThrow('not signed in');
+  });
+
+  it('create persists the billing cycle and opening owed for credit accounts', async () => {
+    const { service } = makeService();
+    const a = await service.create({
+      name: 'SPL',
+      type: 'paylater',
+      initialBalanceSen: 5_000,
+      openingOwedSen: 5_000,
+      statementDay: 20,
+      dueDay: 31,
+    });
+    expect(a).toMatchObject({ statementDay: 20, dueDay: 31, openingOwedSen: 5_000 });
+  });
+});

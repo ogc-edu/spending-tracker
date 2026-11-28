@@ -98,6 +98,35 @@ export class DrizzleAccountRepository implements AccountRepository {
     return row;
   }
 
+  /** Edit name / type / balance / billing cycle in one user-scoped UPDATE. */
+  async update(
+    userId: number,
+    id: number,
+    patch: {
+      name: string;
+      type: AccountType;
+      balanceSen: number;
+      statementDay: number | null;
+      dueDay: number | null;
+    },
+  ): Promise<Account> {
+    const rows = (await (this.db
+      .update(accounts)
+      .set({
+        name: patch.name,
+        type: patch.type,
+        balanceSen: patch.balanceSen,
+        statementDay: patch.statementDay,
+        dueDay: patch.dueDay,
+        updatedAt: Date.now(),
+      })
+      .where(and(eq(accounts.userId, userId), eq(accounts.id, id)))
+      .returning() as unknown as Promise<Account[]>)) as Account[];
+    const row = rows[0];
+    if (!row) throw new Error('Account not found');
+    return row;
+  }
+
   async countExpenses(userId: number, accountId: number): Promise<number> {
     const rows = (await this.db
       .select({ n: sql<number>`count(*)`.mapWith(Number) })
