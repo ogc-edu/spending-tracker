@@ -19,7 +19,7 @@
 |---|---|
 | Screens | `src/app/(tabs)/index.tsx`, `src/app/(tabs)/_layout.tsx` |
 | Components | `src/components/ui/ScreenTitleBlock.tsx`, `src/components/ui/SummaryStrip.tsx`, `src/components/ui/WalletStack.tsx`, `src/components/ui/WalletCard.tsx`, `src/components/ui/DueRow.tsx`, `src/components/ui/IconButton.tsx`, `src/components/ui/TabBar.tsx`, `src/components/ui/EmptyState.tsx`, `src/components/dashboard/AskAiSheet.tsx` |
-| Service | `src/services/CashFlowService.ts` (snapshot); also `AccountService`, `CategoryService`, `CreditBillService` (per-card bills), `AiConfigService` + `toAskSnapshot` (Ask AI) |
+| Service | `src/services/CashFlowService.ts` (snapshot); also `ExpenseService` (`listForMonth` for the month's expense count, `listFiltered({accountId, limit: 3})` for each liquid wallet's recent expenses), `AccountService`, `CategoryService`, `CreditBillService` (per-card bills), `AiConfigService` + `toAskSnapshot` (Ask AI) |
 | Engine | `src/engine/totals.ts` (`monthlyTotals`, `expenseTotalsByCategory`), `src/engine/commitments.ts` (`upcomingCommitments`), `src/engine/analytics.ts` (`topCategories`), `src/engine/creditBills.ts` (via `CreditBillService`) |
 | Repository | `src/repositories/drizzle/accountRepository.ts` (`sumBalances`, `list`), `expenseRepository.ts` (`listForMonth`, `query`), `commitmentRepository.ts` (`list`, `paidPayments`), `creditBillRepository.ts` |
 | Tables | `accounts`, `expenses`, `commitments`, `commitment_payments`, `categories` (+ credit-bill tables via `CreditBillService`) |
@@ -35,11 +35,11 @@
 - `accountCount`: 0 drives the empty state.
 
 ## Rules & invariants
-- The screen does no financial math. Every number comes from the snapshot and is formatted with `formatSen`. The only exception is the expense count, which is `listForMonth(...).length`.
+- The screen does no financial math and never calls a repository method: it only wires `repositories()` into service constructors. Every number comes from the snapshot and is formatted with `formatSen`. The only exception is the expense count, which is `ExpenseService.listForMonth(...).length`.
 - **No budgets, safety buffer, safe-to-spend or daily allowance** (plan 020). Tests assert that these terms are absent from the snapshot and the UI.
 - "Due by end of month" = unpaid slots before next month start, **overdue included**. Marking a slot paid moves its amount from due to spent exactly once.
 - Credit-bill rows in `upcomingItems` use `commitmentId = -(accountId*1e6 + year*100 + month)`. Never treat a negative id as a real commitment.
-- `CashFlowService` throws when signed out. The screen still falls back to `userId ?? 1` for its direct repo reads.
+- `CashFlowService` and `ExpenseService` throw when signed out; the load shows the error instead of reading any user's data.
 - No caching: each focus re-queries SQLite, which is the source of truth.
 
 ## Tests
@@ -51,6 +51,5 @@
 ## Changing it
 - To add a new figure, put it on `CashFlowSnapshot`, compute it in the service with engine functions, and pin it in `cashflow.integration.test.ts`. Do not compute it in the screen.
 - If the snapshot shape changes, update `src/services/toAskSnapshot.ts` and the `ask` schema in `src/ai/schema.ts` if the AI should see the new field (see [ai-assistant](./ai-assistant.md)).
-- Gotcha: the screen bypasses services for per-account recent expenses (`repos.expenses.query`) and the monthly expense count (`repos.expenses.listForMonth`). That is acceptable under the repo-interface rule but could move into a service.
 - Gotcha: the wallet-card labels (account kind, ordinal statement/due days) are built inline in the screen with local `MONTH_NAMES` arrays.
 - Related: [accounts-wallets](./accounts-wallets.md), [commitments](./commitments.md), [credit-bills](./credit-bills.md), [expenses](./expenses.md), [paycheck-allocation](./paycheck-allocation.md), [ai-assistant](./ai-assistant.md), [settings-appearance](./settings-appearance.md).

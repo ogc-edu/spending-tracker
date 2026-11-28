@@ -13,6 +13,7 @@ import { repositories } from '@/db';
 import type { Account, Category, Expense } from '@/db/schema';
 import { CashFlowService, type CashFlowSnapshot } from '@/services/CashFlowService';
 import { CategoryService } from '@/services/CategoryService';
+import { ExpenseService } from '@/services/ExpenseService';
 import { AccountService } from '@/services/AccountService';
 import { CreditBillService } from '@/services/CreditBillService';
 import { AiConfigService, aiServiceOptions } from '@/services/AiConfigService';
@@ -114,6 +115,7 @@ export default function HomeScreen() {
         repos.creditBills,
       ),
       categories: new CategoryService(repos.categories),
+      expenses: new ExpenseService(repos.expenses, repos.categories, authService),
       accounts: new AccountService(repos.accounts, authService),
       creditBills: repos.creditBills
         ? new CreditBillService(
@@ -124,7 +126,6 @@ export default function HomeScreen() {
           )
         : null,
       aiConfig: new AiConfigService(repos.settings, authService),
-      repos,
     };
   }, [authService]);
 
@@ -156,14 +157,12 @@ export default function HomeScreen() {
     try {
       const now = new Date();
       const todayStr = toLocalDateString(now);
-      const user = await authService.currentUser();
-      const userId = user?.id ?? 1;
 
       const [snap, cats, accs, monthExpenses] = await Promise.all([
         services.cashflow.snapshot(now),
         services.categories.list(),
         services.accounts.list(),
-        services.repos.expenses.listForMonth(userId, now.getFullYear(), now.getMonth() + 1),
+        services.expenses.listForMonth(now.getFullYear(), now.getMonth() + 1),
       ]);
 
       setSnapshot(snap);
@@ -188,7 +187,7 @@ export default function HomeScreen() {
             }
           } else {
             try {
-              const recent = await services.repos.expenses.query(userId, {
+              const recent = await services.expenses.listFiltered({
                 accountId: acc.id,
                 limit: 3,
               });
@@ -208,7 +207,7 @@ export default function HomeScreen() {
     } finally {
       setLoading(false);
     }
-  }, [services, authService]);
+  }, [services]);
 
   useFocusEffect(
     useCallback(() => {
