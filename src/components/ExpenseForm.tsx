@@ -34,7 +34,7 @@ import { Switch } from '@/components/ui/Switch';
 import { useKeyboardAwareFocus } from '@/components/KeyboardAwareScrollView';
 import { haptics } from '@/utils/haptics';
 import { PAYMENT_METHODS, type ExpenseInput, type PaymentMethod } from '@/repositories/types';
-import { resolvePaymentCommitment } from '@/engine/paymentCommitment';
+import { accountHasDerivedBills, resolvePaymentCommitment } from '@/engine/paymentCommitment';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -518,10 +518,10 @@ export function ExpenseForm({
         name="paymentMethod"
         render={({ field: { value, onChange } }) => {
           const selectedMethod = value ?? 'Others';
-          const target = resolvePaymentCommitment(
-            watched.date || todayLocal(),
-            selectedMethod,
-          );
+          // Mirrors ExpenseService: a credit account with a cycle bills it itself.
+          const target = accountHasDerivedBills(selectedAccount)
+            ? null
+            : resolvePaymentCommitment(watched.date || todayLocal(), selectedMethod);
           return (
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>

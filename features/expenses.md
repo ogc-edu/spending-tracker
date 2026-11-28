@@ -35,6 +35,7 @@
 - **Linked expenses** (`commitment_payment_id != null`): `edit` and `delete` throw `EXPENSE_LINKED_READ_ONLY_MESSAGE` (E7). Only `CommitmentService.unPay` removes them.
 - Instalments are refused unless the account is a credit account (`'installments only allowed on credit accounts'`). Months must be 2–24 at the service level; the form offers 3/6/12.
 - **Payment-method routing** (`resolvePaymentCommitment`):
+  - **Skipped on billed credit accounts:** a `credit_card`/`paylater` account with both `statement_day` and `due_day` set already owes the purchase through its derived bill, so `accountHasDerivedBills(account)` (`paymentCommitment.ts`) turns routing off — no statement commitment is created or linked, and the form hides the "Routes to …" banner. Credit accounts *without* a cycle (no bills) and every other account type still route. Editing an expense onto a billed account releases its old statement link.
   - The cutoff is a hard-coded **21**: day < 21 goes to this month's commitment, day ≥ 21 to next month's.
   - The due date is hard-coded to the **10th of the month after the target month**.
   - The lookup is by exact name among *active, unarchived* commitments. If none matches, the service creates a `one_time` commitment with `total = remaining = payment = amount`.
@@ -49,16 +50,17 @@
 - **Privacy:** expense descriptions never go to AI (CLAUDE.md invariant 6).
 
 ## Tests
-- `src/services/__tests__/expenseService.test.ts`: balance math for create/edit/delete (including the cash↔credit sign flip), same-row edits, rollback, unknown account/category, amount validation. **Gap:** no coverage of instalments or payment-method commitment linking.
+- `src/services/__tests__/expenseService.test.ts`: balance math for create/edit/delete (including the cash↔credit sign flip), same-row edits, rollback, unknown account/category, amount validation. Also instalments and payment-method commitment linking (including no routing on billed credit accounts).
 - `src/repositories/drizzle/__tests__/expenseRepository.test.ts`: search, LIKE escaping, category filter, inclusive date bounds, combined filters, pagination order.
-- `src/engine/__tests__/paymentCommitment.test.ts`: the 21st cutoff, December/year rollover, due date.
-- `src/components/__tests__/expenseFormSchema.test.ts`, `expenseFormPaymentMethod.test.tsx` (chip order SPL/Maybank CC/Others, preview banner), `expenseFormDate.test.tsx`, `expenseFormCategory.test.tsx`, `expenseListGrouping.test.tsx`.
+- `src/engine/__tests__/paymentCommitment.test.ts`: the 21st cutoff, December/year rollover, due date, `accountHasDerivedBills`.
+- `src/engine/__tests__/cashflow.integration.test.ts` ("statement commitments count once"): due once on billed accounts, settlement adds no expense or balance move.
+- `src/components/__tests__/expenseFormSchema.test.ts`, `expenseFormPaymentMethod.test.tsx` (chip order SPL/Maybank CC/Others, preview banner, hidden on billed credit accounts), `expenseFormDate.test.tsx`, `expenseFormCategory.test.tsx`, `expenseListGrouping.test.tsx`.
 - `src/app/__tests__/expensesScreen.test.tsx`, `src/app/__tests__/fastExpenseEntry.test.tsx` (form test IDs, linked-expense lock).
 
 ## Changing it
 - Start with `ExpenseService.create/edit/delete`. Any new side effect must live **inside** `this.expenses.transaction` and be reversed in both `edit` and `delete`.
 - **Instalment edit gotcha:** `edit.tsx` pre-fills the amount from `installment.principalSen`, not `amount_sen`. Otherwise interest would be added twice on every save. Keep that if you touch the edit screen.
-- **Payment-method routing works alongside credit-account bills, not instead of them.** It ignores the account's `statement_day`/`due_day` and creates commitments that plan 020 (S7) intended to replace. An SPL/Maybank CC expense on a credit account raises the amount owed (bill) **and** adds to an `SPL-…` commitment. Both then appear in Due and Home's "due by end of month", and marking the commitment paid writes a Debt/Repayment expense. Before extending this, decide with the user whether that double-count is intended.
+- **Payment-method routing and credit-account bills never both own the same purchase.** A purchase is either in a derived bill (billed credit account) or in an `SPL-…`/`MaybankCC-…` statement commitment (any other account), never both, so it is due once. Paying the statement adds no expense (see [commitments](commitments.md) "statement settlement"), so it is spent once. Gap: giving an existing credit account a billing cycle later does not unlink expenses already routed to a statement commitment; those would then show in both until edited.
 - Once an `SPL-Oct` commitment completes (fully paid), later expenses for that cycle create a **second** `SPL-Oct`, because the lookup only matches `status = 'active'`.
 - Adding a payment method means changing `PAYMENT_METHODS` in `src/repositories/types.ts`, the prefix map in `paymentCommitment.ts`, and the test that pins the chip order.
 - Related: [accounts-wallets](accounts-wallets.md), [categories](categories.md), [commitments](commitments.md), [credit-bills](credit-bills.md), [home-dashboard](home-dashboard.md), [analytics](analytics.md).

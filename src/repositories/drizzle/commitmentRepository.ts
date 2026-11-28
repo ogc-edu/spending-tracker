@@ -270,6 +270,14 @@ export class DrizzleCommitmentRepository implements CommitmentRepository {
           .all() as unknown as Expense[];
         return rows[0] ?? null;
       },
+      countLinkedExpenses: (userId: number, commitmentId: number): number => {
+        const rows = tx
+          .select({ n: sql<number>`count(*)`.mapWith(Number) })
+          .from(expenses)
+          .where(and(eq(expenses.userId, userId), eq(expenses.linkedCommitmentId, commitmentId)))
+          .all() as unknown as { n: number }[];
+        return rows[0]?.n ?? 0;
+      },
       deleteExpenseByCommitmentPaymentId: (userId: number, commitmentPaymentId: number): void => {
         tx.delete(expenses)
           .where(and(eq(expenses.userId, userId), eq(expenses.commitmentPaymentId, commitmentPaymentId)))

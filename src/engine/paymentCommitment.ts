@@ -3,6 +3,26 @@ import type { CommitmentType, PaymentMethod } from '@/repositories/types';
 
 export const STATEMENT_CUTOFF_DAY = 21;
 
+/** The account fields that decide whether plan 020 derives bills for it. */
+export interface BillableAccountLike {
+  type: string;
+  statementDay: number | null;
+  dueDay: number | null;
+}
+
+/**
+ * True when the account already produces derived credit bills (plan 020): a
+ * credit_card / paylater account with a billing cycle. A purchase on such an
+ * account is already "due" through its bill, so it must NOT also be routed to
+ * an SPL-/MaybankCC- statement commitment — that would count the same money
+ * twice in the Due tab and Home's "due by end of month".
+ */
+export function accountHasDerivedBills(account: BillableAccountLike | null | undefined): boolean {
+  if (!account) return false;
+  const isCredit = account.type === 'credit_card' || account.type === 'paylater';
+  return isCredit && account.statementDay != null && account.dueDay != null;
+}
+
 export interface TargetStatementCycle {
   targetYear: number;
   targetMonth: number; // 1-12

@@ -760,4 +760,47 @@ describe('ExpenseService payment method & statement cutoff commitment linking', 
     expect(oct.paymentSen).toBe(0);
     expect(nov.paymentSen).toBe(5000);
   });
+
+  it('does not route to a statement commitment on a credit account that has its own billing cycle', async () => {
+    const fixture = await makeFixture();
+    const spl = await fixture.accounts.create({
+      userId: fixture.user.id,
+      name: 'SPayLater',
+      type: 'paylater',
+      initialBalanceSen: 0,
+      statementDay: 20,
+      dueDay: 30,
+    });
+    const exp = await fixture.service.create(
+      input(fixture, { amountSen: 5000, accountId: spl.id, paymentMethod: 'SPL', date: '2026-10-10' }),
+    );
+    expect(exp.linkedCommitmentId).toBeNull();
+    expect(fixture.test.db.select().from(commitments).all()).toHaveLength(0);
+    // The purchase still raises the pay-later amount owed (the bill path).
+    expect(await balanceOf(fixture, spl)).toBe(5000);
+  });
+
+  it('editing an SPL expense onto a billed credit account releases its statement commitment', async () => {
+    const fixture = await makeFixture();
+    const spl = await fixture.accounts.create({
+      userId: fixture.user.id,
+      name: 'SPayLater',
+      type: 'paylater',
+      initialBalanceSen: 0,
+      statementDay: 20,
+      dueDay: 30,
+    });
+    const exp = await fixture.service.create(
+      input(fixture, { amountSen: 5000, paymentMethod: 'SPL', date: '2026-10-10' }),
+    );
+    expect(exp.linkedCommitmentId).not.toBeNull();
+
+    const edited = await fixture.service.edit(
+      exp.id,
+      input(fixture, { amountSen: 5000, accountId: spl.id, paymentMethod: 'SPL', date: '2026-10-10' }),
+    );
+    expect(edited.linkedCommitmentId).toBeNull();
+    const oct = fixture.test.db.select().from(commitments).all().find((c) => c.name === 'SPL-Oct')!;
+    expect(oct.paymentSen).toBe(0);
+  });
 });

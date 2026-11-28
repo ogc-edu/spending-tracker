@@ -61,6 +61,7 @@
   6. Insert the linked expense, dated today with `description = commitment name`.
   7. Fixed commitments only: decrement `remaining_sen`; if it reaches 0, set status to `completed`.
   - Cancelled and archived commitments are rejected.
+  - **Statement settlement:** if any expense points at the commitment through `expenses.linked_commitment_id` (`tx.countLinkedExpenses > 0`, i.e. an `SPL-…`/`MaybankCC-…` statement built from purchases), steps 3, 4 and 6 are skipped. The purchases are already expenses and were already charged to their accounts, so the payment only records the paid row and draws `remaining_sen` down. The chosen account is validated but its balance is not moved. `unPay` needs no special case: with no linked repayment expense it only deletes the payment and restores remaining.
 - **`unPay`** is the exact inverse in one transaction: reverse the balance using the linked expense's account and amount, delete the expense, delete the payment, restore remaining. If the commitment was completed and now owes money, it reopens. Any paid slot can be un-paid, not just the latest.
 - **Cancel is terminal**, but `CommitmentService.cancel` currently has **no UI entry point**; only tests call it.
 - **Delete (C1):** if any paid payments exist it sets `archived_at`; otherwise it hard-deletes.
@@ -74,13 +75,13 @@
 - `src/services/__tests__/commitmentService.test.ts`: create shapes and validation, markPaid (balance signs, null account, recreating the category, idempotency, cancelled/archived, auto-complete), unPay reversal and re-pay, cancel, schedule bound, delete-vs-archive (plus the in-progress unlink test), upcoming, user isolation, update.
 - `src/repositories/drizzle/__tests__/commitmentRepository.test.ts`: user scoping, archived split, transaction rollback, only paid rows stored.
 - `src/components/__tests__/commitmentFormSchema.test.ts`, `src/components/__tests__/scheduleRow.test.tsx`, `src/app/__tests__/commitmentsScreen.test.tsx` (ordering, row test IDs).
-- `src/engine/__tests__/cashflow.integration.test.ts`: "due by end of month" totals.
+- `src/engine/__tests__/cashflow.integration.test.ts`: "due by end of month" totals; "statement commitments count once" (settlement adds no expense or balance move, ordinary commitments still do).
 
 ## Changing it
 - Schedule math lives in `src/engine/commitments.ts` only. Screens call `commitmentSchedule` directly for display (`scheduleFor` in the Due tab) and must keep passing a `to` bound for ongoing commitments.
 - Any change to `markPaid` needs the mirror-image change in `unPay`. Keep both inside `this.commitments.transaction`.
 - **Statement commitments created from expenses** (`SPL-Mon` / `MaybankCC-Mon`, see [expenses](expenses.md)) are `one_time` *with* a `total_sen`. `CommitmentService` never creates that shape itself; the form schema rejects a one-time commitment with a total.
   - Editing one in the UI turns it into an ordinary one-time commitment (`total_sen` NULL, remaining 0).
-  - Marking it paid creates a Debt/Repayment expense on top of the original purchase expenses. That is the double-count plan 020 S7 was written to avoid.
+  - Marking it paid writes **no** Debt/Repayment expense and moves no balance (statement settlement above), so its money is counted once in spent. Keep it that way: plan 020 S7 exists to avoid exactly that double count.
 - `UpcomingSnapshotItem.commitmentId` is **negative** for credit-bill rows that `CashFlowService` merges in. Don't treat it as a real commitment id.
 - Related: [credit-bills](credit-bills.md), [expenses](expenses.md), [home-dashboard](home-dashboard.md), [accounts-wallets](accounts-wallets.md), [categories](categories.md) (`Debt / Repayment`).

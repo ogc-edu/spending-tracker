@@ -225,18 +225,20 @@ export class CommitmentService {
       if (tx.getPaymentByDueDate(userId, commitment.id, slot.dueDate)) {
         throw new Error('payment already recorded'); // double-tap blocked (plan §Edge cases)
       }
+      // Statement commitment (SPL-/MaybankCC-, fed by purchase expenses via
+      // linked_commitment_id): every purchase is already an expense AND was
+      // already charged to its account, so paying the statement only settles
+      // it — no Debt/Repayment expense and no second balance move, or the
+      // same money would count twice (plan 020 "Why credit accounts, not
+      // commitments"). unPay needs no change: with no linked expense it skips
+      // the balance reversal and expense delete.
+      const settlesPurchases = tx.countLinkedExpenses(userId, commitment.id) > 0;
       if (data.accountId != null) {
         const account = tx.getAccount(userId, data.accountId);
         if (!account) throw new Error('unknown account');
-        tx.adjustBalance(userId, account.id, balanceEffectFor(account, slot.amountSen));
-      }
-      let debtCategory = tx.getCategoryByName(DEBT_REPAYMENT_CATEGORY_NAME);
-      if (!debtCategory) {
-        debtCategory = tx.insertCategory({
-          name: DEBT_REPAYMENT_CATEGORY_NAME,
-          icon: 'card-outline',
-          type: 'expense',
-        });
+        if (!settlesPurchases) {
+          tx.adjustBalance(userId, account.id, balanceEffectFor(account, slot.amountSen));
+        }
       }
       const today = todayLocal();
       const payment = tx.insertPayment({
@@ -246,15 +248,25 @@ export class CommitmentService {
         dueDate: slot.dueDate,
         paidDate: today,
       });
-      tx.insertExpense({
-        userId,
-        amountSen: slot.amountSen,
-        categoryId: debtCategory.id,
-        description: commitment.name,
-        date: today,
-        accountId: data.accountId ?? null,
-        commitmentPaymentId: payment.id,
-      });
+      if (!settlesPurchases) {
+        let debtCategory = tx.getCategoryByName(DEBT_REPAYMENT_CATEGORY_NAME);
+        if (!debtCategory) {
+          debtCategory = tx.insertCategory({
+            name: DEBT_REPAYMENT_CATEGORY_NAME,
+            icon: 'card-outline',
+            type: 'expense',
+          });
+        }
+        tx.insertExpense({
+          userId,
+          amountSen: slot.amountSen,
+          categoryId: debtCategory.id,
+          description: commitment.name,
+          date: today,
+          accountId: data.accountId ?? null,
+          commitmentPaymentId: payment.id,
+        });
+      }
       if (commitment.totalSen !== null) {
         tx.adjustRemaining(userId, commitment.id, -slot.amountSen);
         const after = tx.getById(userId, commitment.id);

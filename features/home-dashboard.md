@@ -28,7 +28,7 @@
 `CashFlowService.snapshot(now)` returns a `CashFlowSnapshot`. All money is integer sen.
 - `month {month, year}`: the device-local month of `now`.
 - `availableSen`: `SUM(balance_sen)` over the user's accounts, with `credit_card` and `paylater` balances negated (they store the amount *owed*).
-- `spentSen`: the sum of expenses dated in the month. Paid commitment payments count because they create expense rows.
+- `spentSen`: the sum of expenses dated in the month. Paid commitment payments count because they create expense rows — except statement commitments (`SPL-…`/`MaybankCC-…`), whose purchases are already counted, so paying them adds nothing.
 - `upcomingSen` / `upcomingItems`: unpaid commitment slots due before `nextMonthStartDate`, overdue included, plus unpaid credit bills due on or before month end. Sorted by due date ascending. Credit-bill items have `kind: 'credit_bill'` and a synthetic negative `commitmentId`.
 - `nextMonthSen` / `nextMonthItems`: the same for the next calendar month. Only the Ask AI payload uses these.
 - `categorySummary`: category totals for the month, sorted descending. Only Ask AI uses it now; Home no longer renders it.

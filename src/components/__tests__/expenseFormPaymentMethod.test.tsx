@@ -79,6 +79,31 @@ describe('ExpenseForm payment method UI contract', () => {
     expect(preview.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('hides the preview on a credit account with its own billing cycle (the bill owes it)', async () => {
+    const billed = [
+      {
+        id: 2,
+        name: 'SPayLater',
+        type: 'paylater',
+        balanceSen: 0,
+        statementDay: 20,
+        dueDay: 30,
+        createdAt: 0,
+        updatedAt: 0,
+        userId: 1,
+      },
+    ] as unknown as Account[];
+    const tree = await render(
+      <ExpenseForm
+        {...makeProps({
+          accounts: billed,
+          defaults: { date: '2026-10-15', categoryId: 1, accountId: 2, amount: '80.00', paymentMethod: 'SPL' },
+        })}
+      />,
+    );
+    expect(tree.root.findAllByProps({ testID: 'payment-commitment-preview' })).toHaveLength(0);
+  });
+
   it('submits with chosen payment method', async () => {
     const onSubmit = jest.fn<(input: ExpenseInput) => Promise<void>>().mockResolvedValue(undefined);
     const tree = await render(<ExpenseForm {...makeProps({ onSubmit })} />);

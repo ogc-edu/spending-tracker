@@ -361,6 +361,12 @@ export interface CommitmentTx {
   }): Expense;
   /** The expense auto-created from a payment (un-pay removal, E7 inverse). */
   getExpenseByCommitmentPaymentId(userId: number, commitmentPaymentId: number): Expense | null;
+  /**
+   * How many purchase expenses point at this commitment via
+   * `expenses.linked_commitment_id` — > 0 marks an SPL-/MaybankCC- statement
+   * commitment whose spending is already recorded (mark-paid adds no expense).
+   */
+  countLinkedExpenses(userId: number, commitmentId: number): number;
   /** Remove the linked expense (un-pay). */
   deleteExpenseByCommitmentPaymentId(userId: number, commitmentPaymentId: number): void;
   /** Remove the paid record (un-pay). */

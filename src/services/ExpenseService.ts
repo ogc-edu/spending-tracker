@@ -26,7 +26,7 @@ import { z } from 'zod';
 import type { Account, Category, Expense, ExpenseInstallment } from '@/db/schema';
 import { DATE_RE, isValidDateStr } from '@/utils/dates';
 import { splitInstallment } from '@/engine/creditBills';
-import { resolvePaymentCommitment } from '@/engine/paymentCommitment';
+import { accountHasDerivedBills, resolvePaymentCommitment } from '@/engine/paymentCommitment';
 import {
   EXPENSE_LINKED_READ_ONLY_MESSAGE,
   PAYMENT_METHODS,
@@ -174,7 +174,12 @@ export class ExpenseService {
       }
 
       let linkedCommitmentId: number | null = null;
-      const target = resolvePaymentCommitment(data.date, data.paymentMethod);
+      // A credit account with a billing cycle already owes this via its
+      // derived bill (plan 020) — routing it to a statement commitment too
+      // would double-count it in the due totals.
+      const target = accountHasDerivedBills(account)
+        ? null
+        : resolvePaymentCommitment(data.date, data.paymentMethod);
       if (target) {
         const existing = tx.findCommitmentByName(userId, target.commitmentName);
         if (existing) {
@@ -277,7 +282,9 @@ export class ExpenseService {
 
       // Handle linked commitment adjustments
       let linkedCommitmentId = old.linkedCommitmentId;
-      const newTarget = resolvePaymentCommitment(data.date, data.paymentMethod);
+      const newTarget = accountHasDerivedBills(newAccount)
+        ? null
+        : resolvePaymentCommitment(data.date, data.paymentMethod);
 
       if (old.linkedCommitmentId !== null) {
         const oldCommitment = tx.getCommitmentById(userId, old.linkedCommitmentId);

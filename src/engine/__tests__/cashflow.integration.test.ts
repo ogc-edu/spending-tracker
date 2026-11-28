@@ -446,3 +446,147 @@ describe('CashFlowService.snapshot — credit bills (Plan 020 Phase B)', () => {
   });
 });
 
+/**
+ * Payment-method statement commitments (commit 77d9e50: SPL-Mon /
+ * MaybankCC-Mon) next to plan 020's derived credit bills — each RM of a
+ * purchase must count ONCE in spent and ONCE in "due by end of month".
+ */
+describe('CashFlowService.snapshot — statement commitments count once', () => {
+  function withBills(f: Fixture) {
+    const accountRepo = new DrizzleAccountRepository(f.test.db as unknown as never);
+    const expenseRepo = new DrizzleExpenseRepository(f.test.db as unknown as never);
+    const commitmentRepo = new DrizzleCommitmentRepository(f.test.db as unknown as never);
+    const creditBillRepo = new DrizzleCreditBillRepository(f.test.db as unknown as never);
+    const auth: CurrentUserSource = { currentUser: async () => f.user };
+    const bills = new CreditBillService(accountRepo, expenseRepo, creditBillRepo, auth);
+    return {
+      accountRepo,
+      cashflow: new CashFlowService(accountRepo, expenseRepo, commitmentRepo, auth, bills),
+    };
+  }
+
+  function allExpenses(f: Fixture) {
+    return f.test.db.select().from(expensesTable).where(eq(expensesTable.userId, f.user.id)).all();
+  }
+
+  function cashBalance(f: Fixture): number {
+    const row = f.test.db.select().from(accountsTable).where(eq(accountsTable.id, f.cash.id)).get() as Account;
+    return row.balanceSen;
+  }
+
+  it('an SPL purchase on a pay-later account with a billing cycle is due only through its bill', async () => {
+    const f = await makeFixture();
+    const { accountRepo, cashflow } = withBills(f);
+    const spl = await accountRepo.create({
+      userId: f.user.id,
+      name: 'ShopeePayLater',
+      type: 'paylater',
+      initialBalanceSen: 0,
+      statementDay: 20,
+      dueDay: 30,
+    });
+
+    const purchase = await f.expenses.create({
+      amountSen: 15000,
+      categoryId: f.categories[0]!.id,
+      accountId: spl.id,
+      date: '2026-09-05',
+      paymentMethod: 'SPL',
+    });
+
+    // No SPL-Sep statement commitment — the derived bill already owes it.
+    expect(purchase.linkedCommitmentId).toBeNull();
+    expect(f.test.db.select().from(commitmentsTable).all()).toHaveLength(0);
+
+    const snap = await cashflow.snapshot(new Date(2026, 8, 25)); // 25 Sep
+    expect(snap.upcomingSen).toBe(15000); // once (bill), not 30000 (bill + commitment)
+    expect(snap.upcomingItems.map((i) => i.kind)).toEqual(['credit_bill']);
+    expect(snap.spentSen).toBe(15000);
+  });
+
+  it('a credit account WITHOUT a billing cycle still routes to the statement commitment (no bill exists)', async () => {
+    const f = await makeFixture();
+    const { accountRepo, cashflow } = withBills(f);
+    const card = (await accountRepo.list(f.user.id)).find((a) => a.type === 'credit_card')!;
+    const purchase = await f.expenses.create({
+      amountSen: 20000,
+      categoryId: f.categories[0]!.id,
+      accountId: card.id,
+      date: '2026-09-05',
+      paymentMethod: 'Maybank CC',
+    });
+    expect(purchase.linkedCommitmentId).not.toBeNull();
+
+    const snap = await cashflow.snapshot(new Date(2026, 9, 1)); // 1 Oct; MaybankCC-Sep due 10 Oct
+    expect(snap.upcomingSen).toBe(20000);
+    expect(snap.upcomingItems.map((i) => i.name)).toEqual(['MaybankCC-Sep']);
+  });
+
+  it('marking an SPL statement paid settles it without a second expense or balance move', async () => {
+    const f = await makeFixture();
+    const { cashflow } = withBills(f);
+    const cashBefore = cashBalance(f);
+
+    // The user's real flow: purchases on a wallet, payment method SPL.
+    for (const [amountSen, date] of [
+      [15000, '2026-09-05'],
+      [5000, '2026-09-10'],
+    ] as const) {
+      await f.expenses.create({
+        amountSen,
+        categoryId: f.categories[0]!.id,
+        accountId: f.cash.id,
+        date,
+        paymentMethod: 'SPL',
+      });
+    }
+    const statement = f.test.db.select().from(commitmentsTable).all() as Commitment[];
+    expect(statement.map((c) => [c.name, c.paymentSen, c.dueDate])).toEqual([
+      ['SPL-Sep', 20000, '2026-10-10'],
+    ]);
+    expect(cashBalance(f)).toBe(cashBefore - 20000);
+    expect((await cashflow.snapshot(new Date(2026, 8, 25))).spentSen).toBe(20000);
+    expect((await cashflow.snapshot(new Date(2026, 9, 1))).upcomingSen).toBe(20000); // due once
+
+    const payment = await f.commitments.markPaid(statement[0]!.id, '2026-10-10', f.cash.id);
+
+    // No Debt/Repayment expense: still exactly the two purchases, so no
+    // month's spent can pick the settlement up a second time.
+    const rows = allExpenses(f);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((e) => e.commitmentPaymentId === null)).toBe(true);
+    // The wallet was charged by the purchases only — not again on settlement.
+    expect(cashBalance(f)).toBe(cashBefore - 20000);
+    // Settled: off the due list, commitment completed.
+    expect((await cashflow.snapshot(new Date(2026, 9, 1))).upcomingSen).toBe(0);
+    const after = f.test.db.select().from(commitmentsTable).all() as Commitment[];
+    expect(after[0]!.status).toBe('completed');
+
+    // Un-pay is still the exact inverse.
+    await f.commitments.unPay(payment.id);
+    expect(allExpenses(f)).toHaveLength(2);
+    expect(cashBalance(f)).toBe(cashBefore - 20000);
+    expect((await cashflow.snapshot(new Date(2026, 9, 1))).upcomingSen).toBe(20000);
+  });
+
+  it('an ordinary commitment still writes its Debt/Repayment expense on mark-paid', async () => {
+    const f = await makeFixture();
+    const cashBefore = cashBalance(f);
+    const rent = await f.commitments.create({
+      name: 'Rent',
+      type: 'rent',
+      totalSen: null,
+      paymentSen: 50000,
+      frequency: 'one_time',
+      startDate: '2026-09-01',
+      endDate: null,
+      dueDate: '2026-09-01',
+    });
+    await f.commitments.markPaid(rent.id, '2026-09-01', f.cash.id);
+    const rows = allExpenses(f);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.commitmentPaymentId).not.toBeNull();
+    expect(cashBalance(f)).toBe(cashBefore - 50000);
+  });
+});
+

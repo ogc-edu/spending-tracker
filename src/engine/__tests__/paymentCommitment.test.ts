@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  accountHasDerivedBills,
   resolvePaymentCommitment,
   STATEMENT_CUTOFF_DAY,
 } from '../paymentCommitment';
@@ -84,6 +85,19 @@ describe('paymentCommitment engine', () => {
         commitmentType: 'credit_card',
         dueDate: '2027-01-10',
       });
+    });
+  });
+
+  describe('accountHasDerivedBills (plan 020 bills vs statement commitments)', () => {
+    it('is true only for credit/pay-later accounts with a full billing cycle', () => {
+      expect(accountHasDerivedBills({ type: 'paylater', statementDay: 20, dueDay: 30 })).toBe(true);
+      expect(accountHasDerivedBills({ type: 'credit_card', statementDay: 25, dueDay: 15 })).toBe(true);
+      expect(accountHasDerivedBills({ type: 'credit_card', statementDay: null, dueDay: null })).toBe(false);
+      expect(accountHasDerivedBills({ type: 'paylater', statementDay: 20, dueDay: null })).toBe(false);
+      expect(accountHasDerivedBills({ type: 'cash', statementDay: 20, dueDay: 30 })).toBe(false);
+      expect(accountHasDerivedBills({ type: 'bank', statementDay: null, dueDay: null })).toBe(false);
+      expect(accountHasDerivedBills(null)).toBe(false);
+      expect(accountHasDerivedBills(undefined)).toBe(false);
     });
   });
 });

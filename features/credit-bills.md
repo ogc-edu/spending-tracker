@@ -76,7 +76,7 @@
 - `listBillsForAccount` loads expenses with `limit: 10000`. Accounts with more than that would silently drop charges.
 - **This is separate from the payment-method statement commitments** (`SPL-Oct`, `MaybankCC-Oct` in `src/engine/paymentCommitment.ts`).
   - Those use a fixed 21st cutoff and 10th due date and ignore the account's cycle settings.
-  - Recording an expense on a pay-later account with payment method `SPL` can show the same money as a bill **and** as a commitment in Due and Home totals.
+  - They never overlap: on a credit account with a billing cycle, `ExpenseService` skips payment-method routing (`accountHasDerivedBills`), so the purchase is due only through the bill.
   - See [expenses](expenses.md) and [commitments](commitments.md) before touching either path.
 - A bank→credit payment is not an expense and must never create one (plan 020, "Why credit accounts, not commitments").
 - Related: [accounts-wallets](accounts-wallets.md) (cycle settings, how amounts owed count against "available"), [home-dashboard](home-dashboard.md), [commitments](commitments.md), [expenses](expenses.md), [paycheck-allocation](paycheck-allocation.md) (refuses credit accounts as targets).
