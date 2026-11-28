@@ -122,6 +122,33 @@ describe('AiConfigService — active provider + model prefs', () => {
     expect(await config.getActiveProvider()).toBe('gemini');
   });
 
+  it('saving a key when NO provider is active auto-activates that provider', async () => {
+    const { config } = setup();
+    expect(await config.getActiveProvider()).toBeNull();
+
+    await config.setKey('deepseek', 'k2');
+    expect(await config.getActiveProvider()).toBe('deepseek');
+  });
+
+  it('saving another key never switches an existing active provider', async () => {
+    const { config } = setup();
+    await config.setKey('gemini', 'k1');
+    expect(await config.getActiveProvider()).toBe('gemini');
+
+    await config.setKey('deepseek', 'k2');
+    expect(await config.getActiveProvider()).toBe('gemini');
+  });
+
+  it('after the active key is removed, the next saved key becomes active', async () => {
+    const { config } = setup();
+    await config.setKey('gemini', 'k1');
+    await config.removeKey('gemini');
+    expect(await config.getActiveProvider()).toBeNull();
+
+    await config.setKey('deepseek', 'k2');
+    expect(await config.getActiveProvider()).toBe('deepseek');
+  });
+
   it('configuredProviders lists only providers with stored keys', async () => {
     const { config } = setup();
     expect(await config.configuredProviders()).toEqual([]);

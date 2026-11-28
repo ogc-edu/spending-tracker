@@ -102,13 +102,23 @@ export class AiConfigService {
     return this.keys.getItemAsync(aiKeyStoreKey(this.requireProvider(provider), id));
   }
 
-  /** Persist a new key (add or replace — keys are single per user per provider). */
+  /**
+   * Persist a new key (add or replace — keys are single per user per provider).
+   * When NO provider is active yet, the provider whose key was just saved
+   * becomes active — otherwise a fresh install could save a key and still get
+   * "No AI provider configured". An existing active choice is never changed
+   * (no silent switch).
+   */
   async setKey(provider: AIProviderName, key: string): Promise<void> {
     const id = await this.userId();
     if (id == null) throw new Error('not signed in');
     if (!key) throw new Error('API key is required');
     const p = this.requireProvider(provider);
     await this.keys.setItemAsync(aiKeyStoreKey(p, id), key);
+    const active = (await this.settings.aiPrefs(id)).aiActiveProvider;
+    if (active === null) {
+      await this.settings.setAiPrefs(id, { aiActiveProvider: p });
+    }
   }
 
   /**

@@ -108,15 +108,16 @@ export class DeepSeekProvider implements AIProvider {
         'No DeepSeek model selected — pick one in Settings',
       );
     }
-    // Plan 019 — the user's question (when present) is appended to the user
-    // message; the fixed system message is never interpolated.
-    const userContent = request.question
-      ? `Financial snapshot (JSON):\n${request.snapshot}\n\nUser question: ${request.question}`
-      : `Financial snapshot (JSON):\n${request.snapshot}`;
+    // Plan 019 — the user's question (when present) is a DISTINCT user
+    // message after the snapshot message (mirrors Gemini's separate part);
+    // the fixed system message is never interpolated.
     const messages = [
       { role: 'system', content: request.systemPrompt },
-      { role: 'user', content: userContent },
+      { role: 'user', content: `Financial snapshot (JSON):\n${request.snapshot}` },
     ];
+    if (request.question) {
+      messages.push({ role: 'user', content: `User question: ${request.question}` });
+    }
 
     // Attempt 1: structured JSON mode (deepseek JSON output — systemPrompt has
     // the word "JSON", which OpenAI-compatible providers require in-message).

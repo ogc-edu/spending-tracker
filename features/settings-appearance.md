@@ -9,14 +9,14 @@
   2. **Accounts**: list, add, edit, delete. See [accounts-wallets](./accounts-wallets.md).
   3. **Categories**: chips, "+ Add", and Edit for multi-select delete. See [categories](./categories.md).
   4. **Paycheck**: a row to `/paycheck`. See [paycheck-allocation](./paycheck-allocation.md).
-  5. **AI**: Provider row (`/settings/ai`) and API key row (`/settings/ai/[provider]`). See [ai-assistant](./ai-assistant.md).
+  5. **AI**: Provider row (`/settings/ai`: pick the active provider, open each provider's config) and API key row (`/settings/ai/[provider]` for the active provider, Gemini when none). See [ai-assistant](./ai-assistant.md).
   6. **Signed in**: email local-part, "This phone only", and Log out. See [auth](./auth.md).
 - Theme choice applies immediately and persists per user across restarts.
 
 ## Where it lives
 | Layer | Files |
 |---|---|
-| Screens | `src/app/(tabs)/settings.tsx`, `src/app/settings/ai/_layout.tsx`, `src/app/settings/ai/[provider].tsx`, boot-time theme load in `src/app/_layout.tsx` (`useStoredThemeMode`) |
+| Screens | `src/app/(tabs)/settings.tsx`, `src/app/settings/ai/_layout.tsx`, `src/app/settings/ai/index.tsx`, `src/app/settings/ai/[provider].tsx`, boot-time theme load in `src/app/_layout.tsx` (`useStoredThemeMode`) |
 | Components | `src/components/ui/SettingsGroup.tsx` (`SettingsGroup`, `SettingsRow`), `src/components/ui/SegmentedControl.tsx`, `src/components/ConfirmSheet.tsx` |
 | Theme | `src/theme/ThemeProvider.tsx`, `src/theme/colors.ts` (`themes.dark` / `themes.light`), `src/theme/spacing.ts`, `src/theme/typography.ts`, `src/theme/touch.ts`, barrel `src/theme/index.ts` |
 | Service | `src/services/SettingsService.ts` (theme), `src/services/AiConfigService.ts` (AI prefs, same table) |

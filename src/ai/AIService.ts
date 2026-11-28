@@ -248,7 +248,10 @@ export function createAIService(
         raw = await provider.analyze({
           context,
           systemPrompt: SYSTEM_PROMPTS[context],
-          snapshot: JSON.stringify(snapshot),
+          // Send the Zod-PARSED snapshot, not the caller's object: z.object
+          // strips unknown keys, so only schema-declared aggregates cross the
+          // AI boundary even if a mapper ever attaches an extra field (A6).
+          snapshot: JSON.stringify(parsedSnapshot.data),
           key,
           modelId,
           ...(question ? { question } : {}),

@@ -180,6 +180,23 @@ describe('AIService.analyze — happy path', () => {
     expect(JSON.parse(fake.lastRequest!.snapshot)).toEqual(spendingSnapshot);
   });
 
+  it('sends the Zod-PARSED snapshot: undeclared fields are stripped (A6)', async () => {
+    const fake = new FakeProvider();
+    const svc = createAIService('fake', { fake });
+    const leaky = {
+      ...askSnapshot,
+      description: 'Dinner with Alice at secret place',
+      topCategories: askSnapshot.topCategories.map((c) => ({ ...c, note: 'raw text' })),
+    };
+
+    await svc.analyze('ask', leaky as never);
+
+    const sent = fake.lastRequest!.snapshot;
+    expect(JSON.parse(sent)).toEqual(askSnapshot);
+    expect(sent).not.toContain('Dinner with Alice');
+    expect(sent).not.toContain('raw text');
+  });
+
   it('rejects an invalid snapshot before calling the provider', async () => {
     const fake = new FakeProvider();
     const svc = createAIService('fake', { fake });

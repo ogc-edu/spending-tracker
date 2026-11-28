@@ -9,6 +9,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import CommitmentsLayout from '@/app/commitments/_layout';
 import ExpensesLayout from '@/app/expenses/_layout';
 import PaycheckLayout from '@/app/paycheck/_layout';
+import AiSettingsLayout from '@/app/settings/ai/_layout';
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -63,6 +64,15 @@ describe('Paycheck stack', () => {
     expect(registeredTitles(<PaycheckLayout />)).toEqual({
       index: 'Paycheck allocation',
       '[id]': 'Edit plan',
+    });
+  });
+});
+
+describe('AI settings stack', () => {
+  it('gives every route a title — including the /settings/ai index', () => {
+    expect(registeredTitles(<AiSettingsLayout />)).toEqual({
+      index: 'AI',
+      '[provider]': 'AI Provider',
     });
   });
 });

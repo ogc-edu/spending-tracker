@@ -184,7 +184,7 @@ describe('DeepSeekProvider.analyze', () => {
     expect(body.stream).toBe(false);
   });
 
-  it('appends the optional question to the user message, never the system message (plan 019)', async () => {
+  it('sends the optional question as a DISTINCT user message after the snapshot (plan 019)', async () => {
     const { fetchImpl, calls } = mockFetch({
       json: { choices: [{ message: { content: '{"summary":"x","points":[]}' } }] },
     });
@@ -195,8 +195,24 @@ describe('DeepSeekProvider.analyze', () => {
     const body = bodyOf(calls[0]!) as { messages: { role: string; content: string }[] };
     expect(body.messages[0]).toEqual({ role: 'system', content: analyzeRequest().systemPrompt });
     expect(body.messages[0]?.content).not.toContain('How much can I spend');
+    expect(body.messages).toHaveLength(3);
+    expect(body.messages[1]?.role).toBe('user');
     expect(body.messages[1]?.content).toContain('Financial snapshot (JSON)');
-    expect(body.messages[1]?.content).toContain('User question: How much can I spend?');
+    expect(body.messages[1]?.content).not.toContain('How much can I spend');
+    expect(body.messages[2]).toEqual({ role: 'user', content: 'User question: How much can I spend?' });
+  });
+
+  it('sends only system + snapshot messages when there is no question', async () => {
+    const { fetchImpl, calls } = mockFetch({
+      json: { choices: [{ message: { content: '{"summary":"x","points":[]}' } }] },
+    });
+    const provider = createDeepseekProvider(fetchImpl);
+
+    await provider.analyze(analyzeRequest());
+
+    const body = bodyOf(calls[0]!) as { messages: { role: string; content: string }[] };
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages.some((m) => m.content.includes('User question'))).toBe(false);
   });
 
   it('retries WITHOUT response_format on 400 and tolerantly extracts the JSON block', async () => {
